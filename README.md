@@ -43,6 +43,16 @@ ENGR-418-Machine-Learning-Project/
 └── README.md
 ```
 
+## Phase 1 Baseline Results (17-Feature Rolling Box-Score)
+
+Evaluated strictly chronologically across 121,054 modeled player-games (`Train: 70,224 | Val: 25,180 | Test: 25,650`):
+
+| Model | Val MAE | Val RMSE | Val R² | Test MAE | Test RMSE | Test R² |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Naive_Roll10` | 4.7675 | 6.2317 | 0.5007 | 4.7141 | 6.1760 | 0.4927 |
+| `Ridge_Regression` | 4.7318 | 6.1468 | 0.5142 | 4.6907 | 6.1070 | 0.5040 |
+| `Random_Forest` | 4.7521 | 6.1595 | 0.5122 | 4.7143 | 6.1180 | 0.5022 |
+
 ## Quick Start
 
 ```bash

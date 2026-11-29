@@ -1,0 +1,50 @@
+[
+  {
+    "feature_set": "box_score",
+    "model": "Naive_Roll10",
+    "split": "val",
+    "mae": 4.767478157267673,
+    "rmse": 6.231650904410486,
+    "r2": 0.5006990960315509
+  },
+  {
+    "feature_set": "box_score",
+    "model": "Naive_Roll10",
+    "split": "test",
+    "mae": 4.714074074074074,
+    "rmse": 6.176015546546907,
+    "r2": 0.49270109768823356
+  },
+  {
+    "feature_set": "box_score",
+    "model": "Ridge_Regression",
+    "split": "val",
+    "mae": 4.731750595307916,
+    "rmse": 6.146785726020301,
+    "r2": 0.51420586420925
+  },
+  {
+    "feature_set": "box_score",
+    "model": "Ridge_Regression",
+    "split": "test",
+    "mae": 4.690735441515455,
+    "rmse": 6.107002812565995,
+    "r2": 0.5039751876263838
+  },
+  {
+    "feature_set": "box_score",
+    "model": "Random_Forest",
+    "split": "val",
+    "mae": 4.75208405615117,
+    "rmse": 6.159527953685491,
+    "r2": 0.5121896834731112
+  },
+  {
+    "feature_set": "box_score",
+    "model": "Random_Forest",
+    "split": "test",
+    "mae": 4.714252547541998,
+    "rmse": 6.117993932071726,
+    "r2": 0.5021881329364882
+  }
+]
