@@ -1,6 +1,6 @@
 [
   {
-    "feature_set": "box_score",
+    "feature_set": "full_context",
     "model": "Naive_Roll10",
     "split": "val",
     "mae": 4.767478157267673,
@@ -8,7 +8,7 @@
     "r2": 0.5006990960315509
   },
   {
-    "feature_set": "box_score",
+    "feature_set": "full_context",
     "model": "Naive_Roll10",
     "split": "test",
     "mae": 4.714074074074074,
@@ -16,35 +16,35 @@
     "r2": 0.49270109768823356
   },
   {
-    "feature_set": "box_score",
+    "feature_set": "full_context",
     "model": "Ridge_Regression",
     "split": "val",
-    "mae": 4.731750595307916,
-    "rmse": 6.146785726020301,
-    "r2": 0.51420586420925
+    "mae": 4.6174725935707945,
+    "rmse": 6.021745236836512,
+    "r2": 0.5337692912642298
   },
   {
-    "feature_set": "box_score",
+    "feature_set": "full_context",
     "model": "Ridge_Regression",
     "split": "test",
-    "mae": 4.690735441515455,
-    "rmse": 6.107002812565995,
-    "r2": 0.5039751876263838
+    "mae": 4.580272004873313,
+    "rmse": 5.9718193224040785,
+    "r2": 0.5256919661622479
   },
   {
-    "feature_set": "box_score",
+    "feature_set": "full_context",
     "model": "Random_Forest",
     "split": "val",
-    "mae": 4.75208405615117,
-    "rmse": 6.159527953685491,
-    "r2": 0.5121896834731112
+    "mae": 4.642696148050128,
+    "rmse": 6.0384813394571895,
+    "r2": 0.5311741206379894
   },
   {
-    "feature_set": "box_score",
+    "feature_set": "full_context",
     "model": "Random_Forest",
     "split": "test",
-    "mae": 4.714252547541998,
-    "rmse": 6.117993932071726,
-    "r2": 0.5021881329364882
+    "mae": 4.60801533429384,
+    "rmse": 5.997990177859789,
+    "r2": 0.5215256490837585
   }
 ]
