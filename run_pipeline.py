@@ -9,7 +9,7 @@ from src.config import DATA_DIR, FEATURE_SETS, RESULTS_DIR
 from src.data_loader import load_all_seasons
 from src.evaluate import generate_plots
 from src.features import build_features
-from src.train import train_and_evaluate
+from src.train import run_ablation_study, train_and_evaluate
 
 
 def parse_args() -> argparse.Namespace:
@@ -40,6 +40,21 @@ def parse_args() -> argparse.Namespace:
         default=10,
         help="Rolling lookback window size in games (default: 10).",
     )
+    parser.add_argument(
+        "--tune",
+        action="store_true",
+        help="Tune model hyperparameters on the 2024-25 validation set before evaluation.",
+    )
+    parser.add_argument(
+        "--ablation",
+        action="store_true",
+        help="Run the 3-way feature ablation study (minimal, box_score, full_context).",
+    )
+    parser.add_argument(
+        "--no-tune",
+        action="store_true",
+        help="Disable validation tuning when running --ablation.",
+    )
     return parser.parse_args()
 
 
@@ -49,20 +64,33 @@ def main() -> None:
     df_raw = load_all_seasons(args.data_dir)
     print(f"Loaded {len(df_raw):,} rows across seasons: {sorted(df_raw['season'].unique())}")
 
-    df_feat, feature_cols = build_features(
-        df_raw, feature_set=args.feature_set, window=args.window, min_periods=args.window
-    )
-    print(
-        f"Prepared {len(df_feat):,} modeled rows using feature_set='{args.feature_set}' "
-        f"({len(feature_cols)} features)."
-    )
+    if args.ablation:
+        primary_fs = args.feature_set if args.feature_set != "box_score" else "full_context"
+        run_ablation_study(
+            df_raw,
+            feature_sets=FEATURE_SETS,
+            window=args.window,
+            results_dir=args.results_dir,
+            tune=not args.no_tune,
+            primary_feature_set=primary_fs,
+        )
+    else:
+        df_feat, feature_cols = build_features(
+            df_raw, feature_set=args.feature_set, window=args.window, min_periods=args.window
+        )
+        print(
+            f"Prepared {len(df_feat):,} modeled rows using feature_set='{args.feature_set}' "
+            f"({len(feature_cols)} features)."
+        )
 
-    train_and_evaluate(
-        df_feat,
-        feature_cols,
-        results_dir=args.results_dir,
-        feature_set=args.feature_set,
-    )
+        train_and_evaluate(
+            df_feat,
+            feature_cols,
+            results_dir=args.results_dir,
+            feature_set=args.feature_set,
+            tune=args.tune,
+        )
+
     generate_plots(results_dir=args.results_dir)
     print(f"Pipeline complete. Artifacts saved to: {args.results_dir.resolve()}")
 

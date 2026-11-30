@@ -19,32 +19,80 @@
     "feature_set": "full_context",
     "model": "Ridge_Regression",
     "split": "val",
-    "mae": 4.6174725935707945,
-    "rmse": 6.021745236836512,
-    "r2": 0.5337692912642298
+    "mae": 4.617467029811734,
+    "rmse": 6.0217404964373396,
+    "r2": 0.5337700253101615
   },
   {
     "feature_set": "full_context",
     "model": "Ridge_Regression",
     "split": "test",
-    "mae": 4.580272004873313,
-    "rmse": 5.9718193224040785,
-    "r2": 0.5256919661622479
+    "mae": 4.580277245169437,
+    "rmse": 5.971792836975255,
+    "r2": 0.5256961733303269
   },
   {
     "feature_set": "full_context",
     "model": "Random_Forest",
     "split": "val",
-    "mae": 4.642696148050128,
-    "rmse": 6.0384813394571895,
-    "r2": 0.5311741206379894
+    "mae": 4.637650308090714,
+    "rmse": 6.035108433429351,
+    "r2": 0.5316977171887793
   },
   {
     "feature_set": "full_context",
     "model": "Random_Forest",
     "split": "test",
-    "mae": 4.60801533429384,
-    "rmse": 5.997990177859789,
-    "r2": 0.5215256490837585
+    "mae": 4.601089344016302,
+    "rmse": 5.990602069444471,
+    "r2": 0.5227036580895503
+  },
+  {
+    "feature_set": "full_context",
+    "model": "LightGBM",
+    "split": "val",
+    "mae": 4.63528194955499,
+    "rmse": 6.026945685718986,
+    "r2": 0.5329636590652569
+  },
+  {
+    "feature_set": "full_context",
+    "model": "LightGBM",
+    "split": "test",
+    "mae": 4.596660765102206,
+    "rmse": 5.980193464381847,
+    "r2": 0.5243608114608052
+  },
+  {
+    "feature_set": "full_context",
+    "model": "XGBoost",
+    "split": "val",
+    "mae": 4.63260555267334,
+    "rmse": 6.023287087231114,
+    "r2": 0.5335304737091064
+  },
+  {
+    "feature_set": "full_context",
+    "model": "XGBoost",
+    "split": "test",
+    "mae": 4.593235492706299,
+    "rmse": 5.977178723848415,
+    "r2": 0.524840235710144
+  },
+  {
+    "feature_set": "full_context",
+    "model": "MLP_Regressor",
+    "split": "val",
+    "mae": 4.617545673902699,
+    "rmse": 6.043531010414172,
+    "r2": 0.5303896829067216
+  },
+  {
+    "feature_set": "full_context",
+    "model": "MLP_Regressor",
+    "split": "test",
+    "mae": 4.573375960960164,
+    "rmse": 5.985668210797333,
+    "r2": 0.5234895366719334
   }
 ]
