@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import seaborn as sns
 
@@ -78,20 +80,119 @@ def generate_plots(results_dir: Path | str = RESULTS_DIR) -> None:
         plt.close(fig)
 
 
-def run_error_analysis(results_dir: Path | str = RESULTS_DIR) -> None:
-    """Extension hook for subgroup error analysis on test predictions.
+def run_error_analysis(results_dir: Path | str = RESULTS_DIR) -> pd.DataFrame:
+    """Stratify test-set error by player role (minutes) and actual scoring tier."""
+    results_dir = Path(results_dir)
+    fig_dir = results_dir / "figures"
+    fig_dir.mkdir(parents=True, exist_ok=True)
 
-    TODO(Member 3 - PR #4): Load `test_predictions.csv` and stratify MAE/RMSE by
-    player role / rolling minutes buckets (e.g., <15, 15-28, >28 min) and scoring
-    tiers, saving summary tables and plots to `results/figures/`.
-    """
-    raise NotImplementedError("Subgroup error analysis will be implemented in PR #4.")
+    preds = pd.read_csv(results_dir / "test_predictions.csv")
+    pred_cols = [c for c in preds.columns if c.startswith("pred_")]
+    min_cols = [c for c in preds.columns if c.startswith("minutes_roll")]
+    if not min_cols:
+        raise ValueError("test_predictions.csv has no minutes_roll* column for role buckets.")
+    min_col = "minutes_roll10" if "minutes_roll10" in min_cols else min_cols[0]
 
+    preds["Player Role"] = pd.cut(
+        preds[min_col], [-np.inf, 15, 28, np.inf],
+        labels=["Bench (<15 min)", "Rotation (15-28 min)", "Starter (>28 min)"],
+    )
+    preds["Actual Points"] = pd.cut(
+        preds[TARGET_COL], [-np.inf, 9.5, 19.5, 29.5, np.inf],
+        labels=["0-9", "10-19", "20-29", "30+"],
+    )
 
-def run_shap_analysis(model: object, X_sample: pd.DataFrame, results_dir: Path | str = RESULTS_DIR) -> None:
-    """Extension hook for SHAP global & local feature attribution.
+    rows = []
+    for group_col in ["Player Role", "Actual Points"]:
+        for group, g in preds.groupby(group_col, observed=True):
+            for col in pred_cols:
+                err = g[col] - g[TARGET_COL]
+                rows.append({
+                    "group_type": group_col,
+                    "group": str(group),
+                    "model": col.removeprefix("pred_"),
+                    "n": len(g),
+                    "mae": err.abs().mean(),
+                    "rmse": float(np.sqrt((err ** 2).mean())),
+                    "bias": err.mean(),  # negative = under-prediction
+                })
+    summary = pd.DataFrame(rows)
+    summary.to_csv(results_dir / "error_analysis.csv", index=False)
 
-    TODO(Member 3 - PR #4): Compute TreeExplainer/LinearExplainer SHAP values on
-    the test sample and save summary beeswarm/bar plots to `results/figures/`.
-    """
-    raise NotImplementedError("SHAP interpretability will be implemented in PR #4.")
+    for group_col, fname in [("Player Role", "error_by_role.png"),
+                             ("Actual Points", "error_by_scoring_tier.png")]:
+        fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
+        sub = summary[summary["group_type"] == group_col]
+        sns.barplot(data=sub, x="group", y="mae", hue="model", ax=axes[0])
+        axes[0].set_title(f"Test MAE by {group_col}")
+        axes[0].set_xlabel(group_col)
+        sns.barplot(data=sub, x="group", y="bias", hue="model", ax=axes[1], legend=False)
+        axes[1].axhline(0, color="black", lw=0.8)
+        axes[1].set_title(f"Mean Bias (pred - actual) by {group_col}")
+        axes[1].set_xlabel(group_col)
+        fig.tight_layout()
+        fig.savefig(fig_dir / fname, dpi=300)
+        plt.close(fig)
+
+    print("\n=== Error Analysis (test 2025-26) ===")
+    print(summary.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+    return summary
+
+def run_shap_analysis(
+    df_feat: pd.DataFrame,
+    feature_cols: list[str],
+    results_dir: Path | str = RESULTS_DIR,
+    n_sample: int = 3000,
+) -> None:
+    """Fit tuned XGBoost on train seasons and explain a test-season sample with SHAP."""
+    import shap
+
+    from src.data_loader import split_by_season
+    from src.train import get_models
+
+    results_dir = Path(results_dir)
+    fig_dir = results_dir / "figures"
+    fig_dir.mkdir(parents=True, exist_ok=True)
+
+    tuned = {}
+    params_path = results_dir / "best_params.json"
+    if params_path.exists():
+        raw = json.loads(params_path.read_text(encoding="utf-8"))
+        tuned = {name: info["best_params"] for name, info in raw.items()}
+
+    train_df, _, test_df = split_by_season(df_feat)
+    model = get_models(tuned_params=tuned)["XGBoost"]
+    model.fit(train_df[feature_cols], train_df[TARGET_COL])
+
+    X_sample = test_df[feature_cols].sample(
+        n=min(n_sample, len(test_df)), random_state=42
+    )
+    explainer = shap.TreeExplainer(model)
+    shap_values = explainer(X_sample)
+
+    shap.plots.beeswarm(shap_values, max_display=15, show=False)
+    plt.title("SHAP Summary - XGBoost (2025-26 test sample)")
+    plt.tight_layout()
+    plt.savefig(fig_dir / "shap_beeswarm_xgboost.png", dpi=300, bbox_inches="tight")
+    plt.close()
+
+    shap.plots.bar(shap_values, max_display=15, show=False)
+    plt.title("Mean |SHAP| - XGBoost")
+    plt.tight_layout()
+    plt.savefig(fig_dir / "shap_bar_xgboost.png", dpi=300, bbox_inches="tight")
+    plt.close()
+
+    # One local explanation: the highest-scoring game in the sample
+    idx = int(np.argmax(test_df.loc[X_sample.index, TARGET_COL].to_numpy()))
+    shap.plots.waterfall(shap_values[idx], max_display=12, show=False)
+    plt.tight_layout()
+    plt.savefig(fig_dir / "shap_waterfall_example.png", dpi=300, bbox_inches="tight")
+    plt.close()
+
+    mean_abs = pd.DataFrame({
+        "feature": feature_cols,
+        "mean_abs_shap": np.abs(shap_values.values).mean(axis=0),
+    }).sort_values("mean_abs_shap", ascending=False)
+    mean_abs.to_csv(results_dir / "shap_importance_xgboost.csv", index=False)
+    print("\n=== Top 10 SHAP features (XGBoost) ===")
+    print(mean_abs.head(10).to_string(index=False))

@@ -10,7 +10,7 @@ from src.data_loader import load_all_seasons
 from src.evaluate import generate_plots
 from src.features import build_features
 from src.train import run_ablation_study, train_and_evaluate
-
+from src.evaluate import generate_plots, run_error_analysis, run_shap_analysis
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -55,6 +55,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Disable validation tuning when running --ablation.",
     )
+    parser.add_argument(
+        "--analysis",
+        action="store_true",
+        help="Run subgroup error analysis and SHAP interpretability (full_context).",
+    )
     return parser.parse_args()
 
 
@@ -93,6 +98,12 @@ def main() -> None:
 
     generate_plots(results_dir=args.results_dir)
     print(f"Pipeline complete. Artifacts saved to: {args.results_dir.resolve()}")
+    if args.analysis:
+        run_error_analysis(results_dir=args.results_dir)
+        df_fc, fc_cols = build_features(
+            df_raw, feature_set="full_context", window=args.window, min_periods=args.window
+        )
+        run_shap_analysis(df_fc, fc_cols, results_dir=args.results_dir)
 
 
 if __name__ == "__main__":
