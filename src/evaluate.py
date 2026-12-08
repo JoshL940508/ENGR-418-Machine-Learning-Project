@@ -42,24 +42,27 @@ def generate_plots(results_dir: Path | str = RESULTS_DIR) -> None:
     fig.savefig(fig_dir / "model_comparison.png", dpi=300)
     plt.close(fig)
 
-    # 2. Actual vs Predicted Scatter (Best / Random Forest)
-    rf_row = metrics_df[
-        (metrics_df["model"] == "Random_Forest") & (metrics_df["split"] == "test")
-    ].iloc[0]
+    # 2. Actual vs Predicted Scatter (Best test-RMSE model available in test_predictions.csv)
+    test_rows = metrics_df[metrics_df["split"] == "test"].copy()
+    test_rows = test_rows[test_rows["model"].apply(lambda m: f"pred_{m}" in test_preds.columns)]
+    best_row = test_rows.sort_values("rmse", ascending=True).iloc[0]
+    best_model = str(best_row["model"])
+    pred_col = f"pred_{best_model}"
+    display_name = best_model.replace("_", " ")
 
     fig, ax = plt.subplots(figsize=(7, 6))
     ax.scatter(
         test_preds[TARGET_COL],
-        test_preds["pred_Random_Forest"],
+        test_preds[pred_col],
         alpha=0.2,
         s=12,
         color="teal",
     )
-    max_val = max(test_preds[TARGET_COL].max(), test_preds["pred_Random_Forest"].max())
+    max_val = max(test_preds[TARGET_COL].max(), test_preds[pred_col].max())
     ax.plot([0, max_val], [0, max_val], color="crimson", linestyle="--", label="y = x")
     ax.set_title(
-        f"Random Forest: Actual vs. Predicted Points (Test 2025-26)\n"
-        f"MAE={rf_row['mae']:.2f}, RMSE={rf_row['rmse']:.2f}, R²={rf_row['r2']:.3f}"
+        f"{display_name}: Actual vs. Predicted Points (Test 2025-26)\n"
+        f"MAE={best_row['mae']:.2f}, RMSE={best_row['rmse']:.2f}, R²={best_row['r2']:.3f}"
     )
     ax.set_xlabel("Actual Points")
     ax.set_ylabel("Predicted Points")
