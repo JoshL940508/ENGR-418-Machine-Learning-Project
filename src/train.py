@@ -8,12 +8,10 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-import lightgbm as lgb
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from lightgbm import LGBMRegressor
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import Ridge
@@ -21,7 +19,6 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.neural_network import MLPRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-from xgboost import XGBRegressor
 
 from src.config import FEATURE_SETS, RANDOM_SEED, RESULTS_DIR, TARGET_COL
 from src.data_loader import split_by_season
@@ -43,9 +40,8 @@ def get_models(
 ) -> dict[str, object]:
     """Return benchmark scikit-learn compatible estimators.
 
-    Includes linear (Ridge), bagging (Random Forest), gradient boosted trees
-    (LightGBM, XGBoost), and neural (MLPRegressor) models. Optional `tuned_params`
-    overrides default hyperparameters per model name.
+    Includes linear (Ridge), bagging (Random Forest), and neural (MLPRegressor)
+    models. Optional `tuned_params` overrides default hyperparameters per model name.
     """
     models: dict[str, object] = {
         "Ridge_Regression": Pipeline(
@@ -57,31 +53,6 @@ def get_models(
             min_samples_leaf=5,
             random_state=random_state,
             n_jobs=-1,
-        ),
-        "LightGBM": LGBMRegressor(
-            n_estimators=400,
-            learning_rate=0.05,
-            num_leaves=31,
-            min_child_samples=30,
-            subsample=0.8,
-            subsample_freq=1,
-            colsample_bytree=0.8,
-            random_state=random_state,
-            n_jobs=-1,
-            verbosity=-1,
-        ),
-        "XGBoost": XGBRegressor(
-            n_estimators=400,
-            learning_rate=0.05,
-            max_depth=5,
-            min_child_weight=10,
-            subsample=0.8,
-            colsample_bytree=0.8,
-            reg_lambda=1.0,
-            tree_method="hist",
-            random_state=random_state,
-            n_jobs=-1,
-            verbosity=0,
         ),
         "MLP_Regressor": Pipeline(
             [
@@ -129,26 +100,6 @@ def get_tuning_grids() -> dict[str, list[dict[str, Any]]]:
             {"n_estimators": 250, "max_depth": 14, "min_samples_leaf": 30, "max_features": "sqrt"},
             {"n_estimators": 300, "max_depth": 12, "min_samples_leaf": 50, "max_features": 0.5},
         ],
-        "LightGBM": [
-            {"learning_rate": 0.03, "num_leaves": 15, "min_child_samples": 50, "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.7, "reg_alpha": 0.0, "reg_lambda": 1.0},
-            {"learning_rate": 0.03, "num_leaves": 31, "min_child_samples": 50, "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.7, "reg_alpha": 1.0, "reg_lambda": 5.0},
-            {"learning_rate": 0.03, "num_leaves": 31, "min_child_samples": 100, "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.85, "reg_alpha": 1.0, "reg_lambda": 5.0},
-            {"learning_rate": 0.03, "num_leaves": 63, "min_child_samples": 100, "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.7, "reg_alpha": 1.0, "reg_lambda": 5.0},
-            {"learning_rate": 0.05, "num_leaves": 15, "min_child_samples": 30, "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.85, "reg_alpha": 0.0, "reg_lambda": 1.0},
-            {"learning_rate": 0.05, "num_leaves": 31, "min_child_samples": 30, "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.8, "reg_alpha": 0.0, "reg_lambda": 1.0},
-            {"learning_rate": 0.05, "num_leaves": 31, "min_child_samples": 80, "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.7, "reg_alpha": 1.0, "reg_lambda": 5.0},
-            {"learning_rate": 0.05, "num_leaves": 63, "min_child_samples": 120, "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.7, "reg_alpha": 2.0, "reg_lambda": 10.0},
-        ],
-        "XGBoost": [
-            {"learning_rate": 0.03, "max_depth": 3, "min_child_weight": 20, "subsample": 0.8, "colsample_bytree": 0.7, "reg_alpha": 0.0, "reg_lambda": 1.0},
-            {"learning_rate": 0.03, "max_depth": 4, "min_child_weight": 20, "subsample": 0.8, "colsample_bytree": 0.7, "reg_alpha": 1.0, "reg_lambda": 5.0},
-            {"learning_rate": 0.03, "max_depth": 4, "min_child_weight": 50, "subsample": 0.8, "colsample_bytree": 0.85, "reg_alpha": 1.0, "reg_lambda": 5.0},
-            {"learning_rate": 0.03, "max_depth": 5, "min_child_weight": 30, "subsample": 0.8, "colsample_bytree": 0.7, "reg_alpha": 1.0, "reg_lambda": 5.0},
-            {"learning_rate": 0.03, "max_depth": 6, "min_child_weight": 50, "subsample": 0.8, "colsample_bytree": 0.7, "reg_alpha": 2.0, "reg_lambda": 10.0},
-            {"learning_rate": 0.05, "max_depth": 3, "min_child_weight": 15, "subsample": 0.8, "colsample_bytree": 0.85, "reg_alpha": 0.0, "reg_lambda": 1.0},
-            {"learning_rate": 0.05, "max_depth": 4, "min_child_weight": 30, "subsample": 0.8, "colsample_bytree": 0.8, "reg_alpha": 1.0, "reg_lambda": 5.0},
-            {"learning_rate": 0.05, "max_depth": 5, "min_child_weight": 50, "subsample": 0.8, "colsample_bytree": 0.7, "reg_alpha": 1.0, "reg_lambda": 5.0},
-        ],
         "MLP_Regressor": [
             {"model__hidden_layer_sizes": (64,), "model__alpha": 1e-3, "model__learning_rate_init": 1e-3},
             {"model__hidden_layer_sizes": (64,), "model__alpha": 1e-2, "model__learning_rate_init": 1e-3},
@@ -185,43 +136,10 @@ def _fit_tuning_candidate(
 ) -> tuple[dict[str, Any], np.ndarray]:
     """Fit one tuning candidate strictly on X_train and predict on X_val."""
     resolved = deepcopy(params)
-    if model_name == "LightGBM":
-        estimator = LGBMRegressor(
-            n_estimators=1000,
-            random_state=random_state,
-            n_jobs=-1,
-            verbosity=-1,
-            **params,
-        )
-        estimator.fit(
-            X_train,
-            y_train,
-            eval_set=[(X_val, y_val)],
-            callbacks=[lgb.early_stopping(stopping_rounds=40, verbose=False)],
-        )
-        resolved["n_estimators"] = int(estimator.best_iteration_ or 1000)
-        val_pred = estimator.predict(X_val)
-    elif model_name == "XGBoost":
-        estimator = XGBRegressor(
-            n_estimators=1000,
-            early_stopping_rounds=40,
-            eval_metric="rmse",
-            tree_method="hist",
-            random_state=random_state,
-            n_jobs=-1,
-            verbosity=0,
-            **params,
-        )
-        estimator.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
-        best_iter = getattr(estimator, "best_iteration", None)
-        resolved["n_estimators"] = int(best_iter + 1) if best_iter is not None else 1000
-        val_pred = estimator.predict(X_val)
-    else:
-        estimator = clone(base_estimator)
-        estimator.set_params(**params)
-        estimator.fit(X_train, y_train)
-        val_pred = estimator.predict(X_val)
-
+    estimator = clone(base_estimator)
+    estimator.set_params(**params)
+    estimator.fit(X_train, y_train)
+    val_pred = estimator.predict(X_val)
     return resolved, np.asarray(val_pred)
 
 
