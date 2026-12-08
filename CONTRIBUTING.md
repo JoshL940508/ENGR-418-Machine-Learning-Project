@@ -21,7 +21,7 @@ This document defines the shared conventions, file ownership, and PR workflow fo
 | :--- | :--- | :--- | :--- | :--- |
 | **PR #1** | `feat/baseline-framework` | Member 1 | `src/config.py`, `data_loader.py`, `features.py`, `train.py`, `evaluate.py`, `run_pipeline.py` | Shared baseline & contracts (merge first) |
 | **PR #2** | `feat/feature-engineering` | Member 1 | `src/features.py` | Populate `"full_context"` (multi-window/EWMA, `TS%`/`eFG%`, `home`, rest days/B2B, opponent defense) |
-| **PR #3** | `feat/models-and-tuning` | Member 2 | `src/train.py`, `requirements.txt` | Add LightGBM/XGBoost/MLP in `get_models()`, val tuning, 3-way feature ablation runner |
+| **PR #3** | `feat/models-and-tuning` | Member 2 | `src/train.py`, `requirements.txt` | Add MLPRegressor in `get_models()`, val tuning, 3-way feature ablation runner |
 | **PR #4** | `feat/eval-and-docs` | Member 3 | `src/evaluate.py`, `README.md` | Implement `run_error_analysis()`, `run_shap_analysis()`, final report figures & `README.md` |
 
 ## 3. Data & Output Contracts

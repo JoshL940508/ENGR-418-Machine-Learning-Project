@@ -4,14 +4,14 @@ A reproducible, leakage-free machine learning pipeline that predicts how many po
 
 ## Project Objective
 
-Single-game scoring is a noisy prediction problem driven by role, shot volume, minutes, rest, and opponent defense. We build a strictly chronological framework that compares a naive baseline against linear, tree-based, boosted, and neural models, and measures how much hand-built basketball features improve accuracy over raw box-score averages.
+Single-game scoring is a noisy prediction problem driven by role, shot volume, minutes, rest, and opponent defense. We build a strictly chronological framework that compares a naive baseline against linear, tree-based, and neural models, and measures how much hand-built basketball features improve accuracy over raw box-score averages.
 
 ## Key Findings
 
 - **All learned models beat the naive baseline.** The best model (Ridge Regression) lowers test RMSE from **6.176 → 5.972** and raises R² from **0.493 → 0.526**.
-- **Features matter more than the choice of model.** Going from 17 to 51 features lowers RMSE by ~0.13, while all five tuned models finish within 0.02 RMSE of each other.
+- **Features matter more than the choice of model.** Going from 17 to 51 features lowers RMSE by ~0.13, while all tuned ML models finish within 0.02 RMSE of each other.
 - **Big scoring nights are hard to predict.** Every model under-predicts 30+ point games by ~11.5 points on average and over-predicts 0–9 point games by ~3 points. The models predict close to a player's average.
-- **Long-term scoring level and shot volume drive predictions.** SHAP ranks `pts_roll20`, `fga_ewm5`, and `pts_season_avg` highest. Long rest (`rest_days`) *lowers* predictions, which is consistent with players returning from injury on limited minutes.
+- **Recent minutes, shot volume, and long-term scoring level drive predictions.** SHAP on Ridge Regression ranks `minutes_ewm5`, `fga_ewm5`, `fga_season_avg`, and `pts_roll20` highest. Long rest (`rest_days`) *lowers* predictions, which is consistent with players returning from injury on limited minutes.
 
 ## Dataset
 
@@ -28,7 +28,7 @@ Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game
   - `minimal` (3): 10-game rolling `pts`, `minutes`, `pf`
   - `box_score` (17): 10-game rolling averages of all box-score stats
   - `full_context` (51): `box_score` + 3/5/20-game windows, 5-game EWMAs, volatility, momentum, season-to-date averages, TS%/eFG%/per-minute rates, home/rest/back-to-back, and opponent defense / team scoring context
-- **Models:** `Naive_Roll10`, `Ridge_Regression`, `Random_Forest`, `LightGBM`, `XGBoost`, `MLP_Regressor`
+- **Models:** `Naive_Roll10`, `Ridge_Regression`, `Random_Forest`, `MLP_Regressor`
 - **Tuning:** every candidate trains on the train seasons and the one with the lowest RMSE on the `2024-25` validation season wins (no shuffled CV, since that would leak future games into training).
 
 ## Results (`full_context`, 51 features, tuned)
@@ -37,8 +37,6 @@ Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `Naive_Roll10` | 4.7675 | 6.2317 | 0.5007 | 4.7141 | 6.1760 | 0.4927 |
 | `Ridge_Regression` | **4.6175** | **6.0217** | **0.5338** | 4.5803 | **5.9718** | **0.5257** |
-| `XGBoost` | 4.6326 | 6.0233 | 0.5335 | 4.5932 | 5.9772 | 0.5248 |
-| `LightGBM` | 4.6353 | 6.0269 | 0.5330 | 4.5967 | 5.9802 | 0.5244 |
 | `MLP_Regressor` | **4.6175** | 6.0435 | 0.5304 | **4.5734** | 5.9857 | 0.5235 |
 | `Random_Forest` | 4.6377 | 6.0351 | 0.5317 | 4.6011 | 5.9906 | 0.5227 |
 
@@ -49,7 +47,7 @@ Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game
 | Feature Set | # Features | Best Test RMSE | Best Model |
 | :--- | :---: | :---: | :--- |
 | `minimal` | 3 | 6.1367 | `MLP_Regressor` |
-| `box_score` | 17 | 6.1011 | `XGBoost` |
+| `box_score` | 17 | 6.1050 | `Random_Forest` |
 | `full_context` | 51 | **5.9718** | `Ridge_Regression` |
 
 ![Feature set comparison](results/figures/ablation_comparison.png)
@@ -66,11 +64,11 @@ Test-season errors grouped by player role (recent minutes) and by actual points 
 
 ### Feature Importance (SHAP)
 
-SHAP values from tuned XGBoost on a 3,000-game test sample (`results/shap_importance_xgboost.csv`):
+SHAP values from tuned Ridge Regression on a 3,000-game test sample (`results/shap_importance_ridge.csv`):
 
-![SHAP summary](results/figures/shap_beeswarm_xgboost.png)
+![SHAP summary](results/figures/shap_beeswarm_ridge.png)
 
-Top features by mean |SHAP|: `pts_roll20` (1.75), `fga_ewm5` (1.08), `pts_season_avg` (1.07), `pts_ewm5` (0.36), `player_pts_share_roll10` (0.30). Context features (`rest_days`, `opp_pts_allowed_roll10`) add smaller but consistent effects.
+Top features by mean |SHAP|: `minutes_ewm5` (2.24), `fga_ewm5` (1.25), `fga_season_avg` (1.05), `pts_roll20` (1.02), `fga_roll10` (0.89). Context features (`rest_days`, `opp_pts_allowed_roll10`) add smaller but consistent effects.
 
 ## Repository Structure
 
@@ -84,7 +82,7 @@ Top features by mean |SHAP|: `pts_roll20` (1.75), `fga_ewm5` (1.08), `pts_season
 │   ├── evaluate.py         # Plots, error analysis, SHAP
 │   └── 418_Project.ipynb   # Early exploratory Colab prototype
 ├── results/                # Metrics, tuning results, importances, figures/
-├── report/                 # Report drafts
+├── report/                 # IEEE LaTeX report & drafts
 ├── run_pipeline.py         # End-to-end command-line entry point
 ├── CONTRIBUTING.md         # Team roles, ML rules & PR workflow
 └── requirements.txt
@@ -102,7 +100,7 @@ python run_pipeline.py --feature-set full_context --tune --analysis
 python run_pipeline.py --ablation
 ```
 
-Outputs are written to `results/` (`metrics.csv`, `error_analysis.csv`, `shap_importance_xgboost.csv`, `test_predictions.csv`, and others) and `results/figures/`.
+Outputs are written to `results/` (`metrics.csv`, `error_analysis.csv`, `shap_importance_ridge.csv`, `test_predictions.csv`, and others) and `results/figures/`.
 
 ## Limitations & Future Work
 

@@ -147,7 +147,7 @@ def run_shap_analysis(
     results_dir: Path | str = RESULTS_DIR,
     n_sample: int = 3000,
 ) -> None:
-    """Fit tuned XGBoost on train seasons and explain a test-season sample with SHAP."""
+    """Fit tuned Ridge Regression on train seasons and explain a test sample with SHAP."""
     import shap
 
     from src.data_loader import split_by_season
@@ -164,29 +164,41 @@ def run_shap_analysis(
         tuned = {name: info["best_params"] for name, info in raw.items()}
 
     train_df, _, test_df = split_by_season(df_feat)
-    model = get_models(tuned_params=tuned)["XGBoost"]
-    model.fit(train_df[feature_cols], train_df[TARGET_COL])
+    pipeline = get_models(tuned_params=tuned)["Ridge_Regression"]
+    pipeline.fit(train_df[feature_cols], train_df[TARGET_COL])
 
-    X_sample = test_df[feature_cols].sample(
+    scaler = pipeline.named_steps["scaler"]
+    ridge_model = pipeline.named_steps["model"]
+    X_train_scaled = pd.DataFrame(
+        scaler.transform(train_df[feature_cols]),
+        columns=feature_cols,
+        index=train_df.index,
+    )
+    X_sample_raw = test_df[feature_cols].sample(
         n=min(n_sample, len(test_df)), random_state=42
     )
-    explainer = shap.TreeExplainer(model)
-    shap_values = explainer(X_sample)
+    X_sample_scaled = pd.DataFrame(
+        scaler.transform(X_sample_raw),
+        columns=feature_cols,
+        index=X_sample_raw.index,
+    )
+    explainer = shap.LinearExplainer(ridge_model, X_train_scaled)
+    shap_values = explainer(X_sample_scaled)
 
     shap.plots.beeswarm(shap_values, max_display=15, show=False)
-    plt.title("SHAP Summary - XGBoost (2025-26 test sample)")
+    plt.title("SHAP Summary - Ridge Regression (2025-26 test sample)")
     plt.tight_layout()
-    plt.savefig(fig_dir / "shap_beeswarm_xgboost.png", dpi=300, bbox_inches="tight")
+    plt.savefig(fig_dir / "shap_beeswarm_ridge.png", dpi=300, bbox_inches="tight")
     plt.close()
 
     shap.plots.bar(shap_values, max_display=15, show=False)
-    plt.title("Mean |SHAP| - XGBoost")
+    plt.title("Mean |SHAP| - Ridge Regression")
     plt.tight_layout()
-    plt.savefig(fig_dir / "shap_bar_xgboost.png", dpi=300, bbox_inches="tight")
+    plt.savefig(fig_dir / "shap_bar_ridge.png", dpi=300, bbox_inches="tight")
     plt.close()
 
     # One local explanation: the highest-scoring game in the sample
-    idx = int(np.argmax(test_df.loc[X_sample.index, TARGET_COL].to_numpy()))
+    idx = int(np.argmax(test_df.loc[X_sample_raw.index, TARGET_COL].to_numpy()))
     shap.plots.waterfall(shap_values[idx], max_display=12, show=False)
     plt.tight_layout()
     plt.savefig(fig_dir / "shap_waterfall_example.png", dpi=300, bbox_inches="tight")
@@ -196,6 +208,6 @@ def run_shap_analysis(
         "feature": feature_cols,
         "mean_abs_shap": np.abs(shap_values.values).mean(axis=0),
     }).sort_values("mean_abs_shap", ascending=False)
-    mean_abs.to_csv(results_dir / "shap_importance_xgboost.csv", index=False)
-    print("\n=== Top 10 SHAP features (XGBoost) ===")
+    mean_abs.to_csv(results_dir / "shap_importance_ridge.csv", index=False)
+    print("\n=== Top 10 SHAP features (Ridge Regression) ===")
     print(mean_abs.head(10).to_string(index=False))

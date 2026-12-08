@@ -1,0 +1,243 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\graphicspath{{figures/}{../results/figures/}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+
+\begin{document}
+
+\title{Predicting NBA Player Next-Game Points with Leakage-Free Feature Engineering}
+
+\author{
+\IEEEauthorblockN{Member 1 Name (Student \#), Member 2 Name (Student \#), and Member 3 Name (Student \#)}
+\IEEEauthorblockA{ENGR 418 Applied Machine Learning, Dr.\ Ling Bai\\
+School of Engineering, The University of British Columbia, Kelowna, BC\\
+Repository: \url{https://github.com/JoshL940508/ENGR-418-Machine-Learning-Project}}
+}
+
+\maketitle
+
+\begin{abstract}
+Predicting an individual National Basketball Association (NBA) player's next-game point total is a noisy temporal regression problem governed by playing time, shot volume, shooting efficiency, schedule fatigue, and opponent defense. However, many informal sports machine learning pipelines suffer from same-game or temporal data leakage, producing inflated metrics without true pre-game utility. In this project, we construct a strictly leakage-free, chronological evaluation pipeline across five NBA seasons (2021--22 through 2025--26; 130,414 raw logs and 121,054 modeled player-games). We engineer 51 strictly prior-game features (\texttt{full\_context}) and evaluate a nested three-stage feature ablation (3 vs.\ 17 vs.\ 51 features) across four predictors: a 10-game naive baseline (\texttt{Naive\_Roll10}), Ridge regression, Random Forest, and a Multi-Layer Perceptron (MLP). On the held-out 2025--26 test season, Ridge regression achieves the lowest RMSE (5.9718 vs.\ 6.1760 for the naive baseline) and highest $R^2$ (0.5257 vs.\ 0.4927), while the MLP achieves the lowest MAE (4.5734). Crucially, expanding from 17 to 51 domain features lowers best test RMSE by 0.1332 points---roughly seven times the 0.0188 RMSE spread across all tuned model families. Subgroup error analysis and SHAP explanations confirm that recent minutes, shot volume, and long-term scoring priors drive predictions, while missing pre-game injury and lineup context limits accuracy on 30+ point breakout games.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Sports analytics, NBA scoring prediction, tabular regression, feature engineering, temporal data leakage, SHAP interpretability.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Forecasting how many points an individual NBA player will score in an upcoming game informs coaching rotation planning, player evaluation, and sports analytics applications. Unlike team win/loss outcomes that aggregate ten players' efforts over 48 minutes, single-game individual scoring (\texttt{pts}) exhibits high game-to-game randomness caused by shooting variance, foul trouble, blowout garbage time, overtime periods, and unannounced role shifts.
+
+We formulate next-game point prediction as a supervised tabular regression task where each observation represents one player in one game, inputs are restricted strictly to pre-tip-off information, and the target is actual points scored. The central methodological risk in temporal sports data is \textit{data leakage} \cite{kaufman2012leakage}. Our initial exploratory notebook prototype exhibited two common leakage pitfalls: (i) random train/test splitting, which allowed future 2025--26 games to inform earlier predictions, and (ii) using same-game statistics (such as field goals and free throws made) to predict points in the same game, yielding an artificially inflated $R^2 > 0.99$.
+
+To establish a trustworthy benchmark, we rebuilt the entire codebase into a modular, leakage-free pipeline enforcing strict chronological splitting and past-only feature aggregation. Our work makes four contributions:
+\begin{enumerate}
+    \item \textbf{Leakage-Free Data Pipeline:} A reproducible framework building 51 prior-game features across five NBA seasons (121,054 aligned player-games) with strict season separation.
+    \item \textbf{Four-Model Chronological Comparison:} Systematic evaluation of a naive heuristic, Ridge regression, Random Forest, and an MLP (all implemented in scikit-learn \cite{pedregosa2011scikit}) using chronological validation tuning.
+    \item \textbf{Controlled Three-Way Feature Ablation:} Apples-to-apples evaluation across 3, 17, and 51 features showing that domain feature engineering outweighs model architecture choice.
+    \item \textbf{Interpretability and Error Diagnostics:} Standardized Ridge coefficient inspection, LinearSHAP explanations \cite{lundberg2017unified}, and subgroup stratification by player role and actual scoring tier.
+\end{enumerate}
+
+\section{Related Work}
+\textbf{Predicting Games and Players.} Early basketball machine learning focused primarily on team match outcomes. Loeffelholz et al.\ \cite{loeffelholz2009predicting} applied neural networks to NBA team statistics, achieving 74\% game-winner accuracy, while Bunker and Susnjak \cite{bunker2022application} reviewed sports prediction literature and emphasized that domain feature engineering and chronological validation outweigh algorithm complexity. Closer to individual scoring, Luo and Krishnamurthy \cite{luo2023who} predicted 13 next-game NBA player statistics using graph attention networks over teammates and opponents. Our approach trades graph complexity for transparent, hand-engineered player, schedule, and opponent features compatible with interpretable tabular models.
+
+\textbf{Basketball Efficiency and Temporal Evaluation.} Oliver \cite{oliver2004basketball} and Kubatko et al.\ \cite{kubatko2007starting} formalized efficiency metrics such as True Shooting Percentage ($\mathrm{TS\%}$) and Effective Field Goal Percentage ($\mathrm{eFG\%}$), which separate scoring skill from volume. Methodologically, Bergmeir and Ben{\'i}tez \cite{bergmeir2012use} and Kaufman et al.\ \cite{kaufman2012leakage} showed that shuffled $k$-fold cross-validation leaks future temporal patterns and overstates accuracy. Following these findings, we combine strict past-only features with a non-overlapping seasonal split and SHAP auditing \cite{lundberg2017unified}.
+
+\section{Dataset and Feature Engineering}
+
+\subsection{Dataset and Chronological Partitioning}
+The dataset comprises five Parquet files of NBA player box-score logs covering seasons 2021--22 through 2025--26 (130,414 raw rows, 26 columns including 17 box-score statistics plus \texttt{game\_id}, \texttt{game\_date}, \texttt{season}, \texttt{player\_id}, \texttt{team}, \texttt{opponent}, and \texttt{home}). After parsing dates, dropping missing targets, deduplicating on \texttt{(player\_id, game\_id)}, and requiring at least 10 prior games per player, 121,054 modeled observations remain.
+
+To mimic real deployment without future leakage, rows are partitioned strictly by NBA season (\texttt{src/config.py}, \texttt{src/data\_loader.py}):
+\begin{itemize}
+    \item \textbf{Training (2021--22 to 2023--24):} 70,224 player-games for model fitting.
+    \item \textbf{Validation (2024--25):} 25,180 player-games for tuning and ablation selection.
+    \item \textbf{Test (2025--26):} 25,650 player-games held out for final evaluation.
+\end{itemize}
+
+\subsection{The No-Leakage Rule and 51 Engineered Features}
+After sorting by \texttt{(player\_id, game\_date, game\_id)}, every rolling or expanding statistic for game $t$ applies \texttt{.shift(1)} before aggregation so only games $< t$ are visible, predicting row $t$'s \texttt{pts} directly (\texttt{src/features.py}). Team and opponent totals are likewise aggregated per \texttt{(game\_id, game\_date, team, opponent)} and shifted by one team game. Across all experiments, \texttt{full\_context} builds 51 features in seven domain groups (Table~\ref{tab:features}):
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{The 51 Engineered Features in \texttt{full\_context}}
+\label{tab:features}
+\begin{tabular}{lcp{4.4cm}}
+\toprule
+\textbf{Group} & \textbf{Dims} & \textbf{Features and Rationale} \\
+\midrule
+10-game rolling & 17 & Rolling mean of all 17 box-score stats (recent baseline) \\
+Multi-window & 11 & 3/5/20-game \texttt{pts}, \texttt{minutes}, \texttt{fga}; 5-game \texttt{fta}, \texttt{fg3a} (streaks vs.\ stability) \\
+Weighted form & 3 & 5-game EWMA of \texttt{pts}, \texttt{minutes}, \texttt{fga} (recent games weigh more) \\
+Consistency/trend & 4 & 10-game std.\ dev.\ and 5-minus-20 trend of \texttt{pts}, \texttt{minutes} \\
+Season priors & 3 & Season-to-date mean of \texttt{pts}, \texttt{minutes}, \texttt{fga} (long-term role) \\
+Efficiency/rates & 6 & $\mathrm{TS\%}$, $\mathrm{eFG\%}$, \texttt{pts/min}, \texttt{fga/min}, FT rate, 3PA rate \\
+Context & 7 & \texttt{is\_home}, \texttt{rest\_days}, \texttt{is\_b2b}, \texttt{opp\_pts\_allowed} (5/10g), \texttt{team\_pts\_scored}, \texttt{player\_pts\_share} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Key domain formulations include 5-game exponentially weighted moving averages ($\alpha = 2/(5+1) = 1/3$), $e_t = \alpha x_{t-1} + (1-\alpha)e_{t-1}$, and ratio-of-sums shooting efficiency computed over shifted 10-game totals so low-attempt games do not distort percentages \cite{kubatko2007starting}:
+\begin{align}
+    \mathrm{TS\%}_{10} &= \frac{\sum \mathrm{pts}}{2\left(\sum \mathrm{fga} + 0.44 \sum \mathrm{fta}\right) + \epsilon}, \\
+    \mathrm{eFG\%}_{10} &= \frac{\sum \mathrm{fgm} + 0.5 \sum \mathrm{fg3m}}{\sum \mathrm{fga} + \epsilon}.
+\end{align}
+Schedule variables capture home court (\texttt{is\_home}), rest days clipped to $[0,7]$ (\texttt{rest\_days}), and back-to-back fatigue (\texttt{is\_b2b}), while team context tracks opponent points allowed over 5 and 10 prior games (\texttt{opp\_pts\_allowed\_roll5/10}) and player scoring share (\texttt{player\_pts\_share\_roll10}).
+
+\subsection{Nested Feature Sets for Controlled Ablation}
+To quantify the marginal value of feature engineering on the exact same 121,054 rows (using \texttt{min\_periods=10} for the 20-game window and \texttt{roll10} fallback on season openers), we evaluate three nested sets: \texttt{minimal} (3 features: 10-game rolling \texttt{pts}, \texttt{minutes}, \texttt{pf}), \texttt{box\_score} (17 features: all 10-game rolling box-score averages), and \texttt{full\_context} (all 51 features).
+
+\section{Methods}
+
+\subsection{Scaling and Model Selection}
+Because linear and neural models are sensitive to feature scale (minutes are in tens while efficiency ratios lie below one), we apply $z$-score standardization (\texttt{StandardScaler}) fitted strictly on the 2021--24 training seasons. Tree ensembles require no scaling.
+
+Following course progression from simple to flexible predictors (\texttt{src/train.py}), we compare four models implemented in scikit-learn \cite{pedregosa2011scikit}:
+\begin{itemize}
+    \item \textbf{\texttt{Naive\_Roll10} (Baseline):} Unweighted 10-game rolling points average ($\hat{y}_{i,t} = \mathrm{pts\_roll10}_{i,t}$).
+    \item \textbf{\texttt{Ridge\_Regression}:} L2-regularized linear regression \cite{hoerl1970ridge} to stabilize weights across correlated multi-window features.
+    \item \textbf{\texttt{Random\_Forest}:} Bagged decision trees \cite{breiman2001random} capturing non-linear interactions while averaging down variance.
+    \item \textbf{\texttt{MLP\_Regressor}:} Feed-forward neural network (\texttt{batch\_size=256}, ReLU activations) with internal 10\% early stopping inside the training split so 2024--25 remains strictly out-of-sample.
+\end{itemize}
+Classification models (e.g., logistic regression) and unsupervised clustering (e.g., $k$-means) are omitted because the task is labeled continuous regression.
+
+\subsection{Chronological Tuning and Evaluation Protocol}
+In \texttt{tune\_models()}, every candidate is trained solely on 2021--24 and ranked by lowest RMSE on the 2024--25 validation season (random seed 42). Candidate grids span 9 Ridge penalties ($\alpha \in [0.1, 2000]$), 8 Random Forest configurations (200--300 trees, depth 8--14, \texttt{min\_samples\_leaf} 5--50, \texttt{max\_features} $\in \{0.5,0.7,1.0,\text{sqrt}\}$), and 6 MLP architectures ($(64,)$, $(64,32)$, $(128,64)$, $\alpha \in \{10^{-3},10^{-2},10^{-1}\}$, learning rate $\in \{5\times 10^{-4}, 10^{-3}\}$). We report MAE, RMSE (primary metric penalizing large misses), and $R^2$, followed by subgroup error stratification and LinearSHAP analysis of the best-performing Ridge model on 3,000 test games (\texttt{src/evaluate.py}).
+
+\section{Results and Discussion}
+
+\subsection{Model Comparison, Tuning, and Why a Simple Model Wins}
+Table~\ref{tab:main_results} summarizes validation and held-out test performance for all four tuned models on \texttt{full\_context}. Every learned model outperforms \texttt{Naive\_Roll10}, cutting test RMSE by 0.1854--0.2042 points and raising $R^2$ from 0.4927 to 0.5227--0.5257. \texttt{Ridge\_Regression} ($\alpha=10.0$) achieves the lowest test RMSE (5.9718) and highest $R^2$ (0.5257), while \texttt{MLP\_Regressor} achieves the lowest test MAE (4.5734) and \texttt{Random\_Forest} finishes closely behind (5.9906 RMSE). All three learned models finish within 0.0188 RMSE of each other, and validation and test metrics track closely across splits, confirming clean generalization to the unseen 2025--26 season.
+
+\begin{table*}[t]
+\centering
+\caption{Chronological Model Comparison on \texttt{full\_context} (51 Features, Tuned). Best per Metric in Bold.}
+\label{tab:main_results}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{\textbf{Validation (2024--25)}} & \multicolumn{3}{c}{\textbf{Test (2025--26)}} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+\textbf{Model} & \textbf{MAE} & \textbf{RMSE} & \textbf{$R^2$} & \textbf{MAE} & \textbf{RMSE} & \textbf{$R^2$} \\
+\midrule
+\texttt{Naive\_Roll10} & 4.7675 & 6.2317 & 0.5007 & 4.7141 & 6.1760 & 0.4927 \\
+\texttt{Ridge\_Regression} & \textbf{4.6175} & \textbf{6.0217} & \textbf{0.5338} & 4.5803 & \textbf{5.9718} & \textbf{0.5257} \\
+\texttt{MLP\_Regressor} & \textbf{4.6175} & 6.0435 & 0.5304 & \textbf{4.5734} & 5.9857 & 0.5235 \\
+\texttt{Random\_Forest} & 4.6377 & 6.0351 & 0.5317 & 4.6011 & 5.9906 & 0.5227 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Two findings explain why linear Ridge matches or outperforms non-linear models: (i) domain ratios such as $\mathrm{TS\%}$, $\mathrm{eFG\%}$, and per-minute scoring already encode key non-linearities, leaving an approximately additive signal; and (ii) remaining single-game variance is largely irreducible noise, which penalizes complex non-linear splits. Tuning results (\texttt{results/tuning\_before\_after.csv}) reinforce this: constraining \texttt{Random\_Forest} (\texttt{max\_features=0.5}, raising \texttt{min\_samples\_leaf} from 5 to 20) improved test RMSE by 0.0074 ($5.9980 \rightarrow 5.9906$), whereas \texttt{Ridge\_Regression} and \texttt{MLP\_Regressor} were already near-optimal at defaults. Moreover, Ridge's validation RMSE varies minimally across $\alpha \in [0.1, 2000]$ (6.0217 to 6.0296), showing minimal overfitting with 70,224 training rows. Fig.~\ref{fig:scatter} plots Ridge's predictions against actual points: typical games cluster along $y=x$, while predictions rarely exceed $\sim$35 points as the model hedges against high-variance scoring spikes.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.92\columnwidth]{actual_vs_predicted.png}
+    \caption{Actual vs.\ predicted points for Ridge regression on the 2025--26 test season (MAE $= 4.58$, RMSE $= 5.97$, $R^2 = 0.526$).}
+    \label{fig:scatter}
+\end{figure}
+
+\subsection{Three-Way Feature Ablation Study}
+Table~\ref{tab:ablation} and Fig.~\ref{fig:ablation} present the complete $4 \times 3$ test RMSE ablation matrix across identical 25,650 test observations. Moving from \texttt{minimal} (3 features) to \texttt{box\_score} (17 features) lowers best test RMSE by 0.0317 ($6.1367 \rightarrow 6.1050$). Expanding to \texttt{full\_context} (51 features) reduces best test RMSE by an additional 0.1332 ($6.1050 \rightarrow 5.9718$, $+0.0214$ $R^2$). Every learned model shows this exact pattern: domain feature engineering delivers roughly 7$\times$ larger RMSE gains than choosing among tuned model architectures (0.1332 vs.\ 0.0188).
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Held-Out Test (2025--26) RMSE Across Model and Feature Set}
+\label{tab:ablation}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Model} & \textbf{\texttt{minimal} (3)} & \textbf{\texttt{box\_score} (17)} & \textbf{\texttt{full\_context} (51)} \\
+\midrule
+\texttt{Naive\_Roll10} & 6.1760 & 6.1760 & 6.1760 \\
+\texttt{Ridge\_Regression} & 6.1418 & 6.1064 & \textbf{5.9718} \\
+\texttt{Random\_Forest} & 6.1522 & \textbf{6.1050} & 5.9906 \\
+\texttt{MLP\_Regressor} & \textbf{6.1367} & 6.1092 & 5.9857 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.9\textwidth]{ablation_comparison.png}
+    \caption{Test-set (2025--26) RMSE and MAE across \texttt{minimal} (3 features), \texttt{box\_score} (17 features), and \texttt{full\_context} (51 features). Every model benefits consistently from engineered domain features.}
+    \label{fig:ablation}
+\end{figure*}
+
+\subsection{Subgroup Error Analysis}
+Although $R^2 = 0.5257$ represents a strong Pearson correlation ($r \approx 0.725$), nearly half of single-game variance remains unexplained. Table~\ref{tab:error_analysis} and Figs.~\ref{fig:role_error}--\ref{fig:tier_error} stratify 2025--26 errors by player role and actual points scored. Across bench, rotation, and starter tiers, mean bias remains near zero ($-0.04$ to $+0.22$), showing unbiased calibration while MAE grows naturally with minutes (3.30 to 5.66). Across actual scoring tiers, however, every predictor---including the naive baseline (11.34 MAE on 30+ games)---exhibits strong regression to the mean, over-predicting 0--9 point games by $+3.13$ to $+3.20$ points and under-predicting 30+ point nights by $-11.48$ to $-11.53$ points. Because all architectures share this ceiling, the bottleneck is missing pre-game information (injury reports, late lineup changes, foul trouble, or overtime) rather than model capacity.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Test-Set Subgroup Error Analysis (Ridge / Random Forest)}
+\label{tab:error_analysis}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Subgroup ($n$)} & \textbf{MAE} & \textbf{RMSE} & \textbf{Bias ($\hat{y}-y$)} \\
+\midrule
+Bench $<15$m (5,523) & 3.30 / 3.34 & 4.39 / 4.41 & $-0.04$ / $+0.02$ \\
+Rot.\ 15--28m (12,338) & 4.48 / 4.50 & 5.70 / 5.72 & $-0.01$ / $-0.04$ \\
+Starter $>28$m (7,789) & 5.65 / 5.66 & 7.23 / 7.25 & $+0.08$ / $+0.22$ \\
+\midrule
+Pts 0--9 (13,041) & 3.87 / 3.89 & 4.95 / 4.98 & $+3.13$ / $+3.20$ \\
+Pts 10--19 (8,457) & 4.14 / 4.19 & 5.14 / 5.19 & $-1.40$ / $-1.41$ \\
+Pts 20--29 (3,211) & 6.56 / 6.55 & 7.96 / 7.96 & $-5.57$ / $-5.50$ \\
+Pts 30+ (941) & 11.61 / 11.53 & 13.34 / 13.29 & $-11.53$ / $-11.48$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.95\columnwidth]{error_by_role.png}
+    \caption{Test MAE and mean bias by player role (10-game rolling minutes). Bias remains near zero across all roles.}
+    \label{fig:role_error}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.95\columnwidth]{error_by_scoring_tier.png}
+    \caption{Test MAE and mean bias by actual points scored, showing consistent under-prediction on 30+ point nights ($\approx -11.5$ bias).}
+    \label{fig:tier_error}
+\end{figure}
+
+\subsection{What Drives Predictions: Ridge Weights and LinearSHAP}
+Combining standardized Ridge coefficients (\texttt{results/feature\_importances\_ridge\_regression.csv}) with LinearSHAP attributions on 3,000 test games (Fig.~\ref{fig:shap}, \texttt{results/shap\_importance\_ridge.csv}) clarifies how \texttt{full\_context} drives predictions:
+\begin{itemize}
+    \item \textbf{Playing time, shot volume, and long-term scoring dominate:} A $+1$ standard-deviation rise in \texttt{minutes\_ewm5} ($+2.75$ Ridge weight; 2.24 mean $|\text{SHAP}|$), \texttt{fga\_ewm5} ($+1.55$; 1.25 SHAP), \texttt{fga\_season\_avg} ($+1.30$; 1.05 SHAP), and \texttt{pts\_roll20} ($+1.28$; 1.02 SHAP) produces the largest positive shifts. Random Forest Gini importances similarly rank \texttt{pts\_roll20} (0.406) and \texttt{pts\_season\_avg} (0.191) highest.
+    \item \textbf{Context effects align with basketball intuition:} Higher \texttt{rest\_days} lowers predicted points ($-0.28$ weight; 0.21 SHAP), consistent with players returning from multi-day absences on restricted minutes. Facing weaker defenses (\texttt{opp\_pts\_allowed\_roll10}) raises predictions ($+0.21$ weight; 0.18 SHAP), whereas \texttt{is\_home} ($+0.05$) and \texttt{is\_b2b} ($+0.04$) contribute minor adjustments.
+    \item \textbf{Collinearity caution:} Because multi-window features are strongly correlated, individual linear weights can invert (e.g., \texttt{fga\_roll10} carries weight $-1.12$ once \texttt{fga\_ewm5} and \texttt{fga\_season\_avg} are included), splitting shared variance across overlapping horizons.
+\end{itemize}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.95\columnwidth]{shap_beeswarm_ridge.png}
+    \caption{LinearSHAP summary (top 15 features) for tuned Ridge regression on 3,000 test games.}
+    \label{fig:shap}
+\end{figure}
+
+\section{Conclusion and Limitations}
+We built an end-to-end, leakage-free pipeline predicting next-game NBA player points across five seasons (121,054 games) evaluated chronologically across four models. Three takeaways emerge: (1) domain feature engineering in \texttt{full\_context} outperformed model complexity by roughly 7$\times$ (reducing test RMSE by 0.1332 over raw box-score averages vs.\ 0.0188 spread across tuned ML models); (2) regularized Ridge regression achieved the best test RMSE (5.9718, $R^2=0.5257$) while remaining fully interpretable; and (3) strict past-only features and season-level splits prevent the artificial inflation seen in naive prototypes.
+
+\textbf{Limitations and Future Work.} Predictions rely solely on historical box scores without injury reports, starting lineups, or Vegas player props, leading to $\sim$11.5-point under-prediction on 30+ point nights; furthermore, models output point estimates without uncertainty bounds and share parameters across all players. Future work should integrate pre-game injury/lineup feeds, produce calibrated prediction intervals via quantile regression, and apply correlation-based selection or PCA to reduce multi-window collinearity.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
