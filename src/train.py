@@ -84,28 +84,20 @@ def get_models(
 
 
 def get_tuning_grids() -> dict[str, list[dict[str, Any]]]:
-    """Return curated hyperparameter candidate lists for chronological val tuning."""
+    """Return lean hyperparameter candidate lists focused on top-performing regions."""
     return {
         "Ridge_Regression": [
             {"model__alpha": alpha}
-            for alpha in (0.1, 1.0, 10.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2000.0)
+            for alpha in (1.0, 10.0, 50.0)
         ],
         "Random_Forest": [
-            {"n_estimators": 200, "max_depth": 8, "min_samples_leaf": 10, "max_features": 0.5},
-            {"n_estimators": 200, "max_depth": 10, "min_samples_leaf": 5, "max_features": 1.0},
             {"n_estimators": 200, "max_depth": 10, "min_samples_leaf": 20, "max_features": 0.5},
-            {"n_estimators": 200, "max_depth": 10, "min_samples_leaf": 40, "max_features": "sqrt"},
-            {"n_estimators": 250, "max_depth": 12, "min_samples_leaf": 20, "max_features": 0.5},
             {"n_estimators": 250, "max_depth": 12, "min_samples_leaf": 40, "max_features": 0.7},
-            {"n_estimators": 250, "max_depth": 14, "min_samples_leaf": 30, "max_features": "sqrt"},
             {"n_estimators": 300, "max_depth": 12, "min_samples_leaf": 50, "max_features": 0.5},
         ],
         "MLP_Regressor": [
-            {"model__hidden_layer_sizes": (64,), "model__alpha": 1e-3, "model__learning_rate_init": 1e-3},
             {"model__hidden_layer_sizes": (64,), "model__alpha": 1e-2, "model__learning_rate_init": 1e-3},
             {"model__hidden_layer_sizes": (64, 32), "model__alpha": 1e-2, "model__learning_rate_init": 1e-3},
-            {"model__hidden_layer_sizes": (64, 32), "model__alpha": 1e-1, "model__learning_rate_init": 5e-4},
-            {"model__hidden_layer_sizes": (128, 64), "model__alpha": 1e-2, "model__learning_rate_init": 5e-4},
             {"model__hidden_layer_sizes": (128, 64), "model__alpha": 1e-1, "model__learning_rate_init": 1e-3},
         ],
     }

@@ -46,8 +46,8 @@ Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game
 
 | Feature Set | # Features | Best Test RMSE | Best Model |
 | :--- | :---: | :---: | :--- |
-| `minimal` | 3 | 6.1367 | `MLP_Regressor` |
-| `box_score` | 17 | 6.1050 | `Random_Forest` |
+| `minimal` | 3 | 6.1362 | `MLP_Regressor` |
+| `box_score` | 17 | 6.1069 | `Ridge_Regression` |
 | `full_context` | 51 | **5.9718** | `Ridge_Regression` |
 
 ![Feature set comparison](results/figures/ablation_comparison.png)

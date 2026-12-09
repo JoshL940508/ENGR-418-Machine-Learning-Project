@@ -35,7 +35,7 @@
     "feature_set": "full_context",
     "model": "Random_Forest",
     "split": "val",
-    "mae": 4.6376503080907145,
+    "mae": 4.637650308090714,
     "rmse": 6.035108433429351,
     "r2": 0.5316977171887793
   },
@@ -43,7 +43,7 @@
     "feature_set": "full_context",
     "model": "Random_Forest",
     "split": "test",
-    "mae": 4.601089344016301,
+    "mae": 4.601089344016302,
     "rmse": 5.990602069444471,
     "r2": 0.5227036580895503
   },

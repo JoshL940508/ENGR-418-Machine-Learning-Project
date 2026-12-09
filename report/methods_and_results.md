@@ -22,9 +22,9 @@ Four predictors spanning heuristic, linear, bagged tree, and neural architecture
 ### 1.3 Chronological Hyperparameter Tuning
 Standard randomized or $k$-fold cross-validation shuffles observations across time and risks temporal leakage. Instead, `tune_models()` in `src/train.py` fits every candidate configuration strictly on the `2021-22`–`2023-24` training set and selects the configuration minimizing **validation RMSE** on the `2024-25` season (`results/tuning_results.csv`, `results/best_params.json`):
 
-- **`Ridge_Regression` (9 candidates):** $\alpha \in \{0.1, 1, 10, 50, 100, 250, 500, 1000, 2000\}$.
-- **`Random_Forest` (8 candidates):** `n_estimators` $\in \{200, 250, 300\}$, `max_depth` $\in \{8, 10, 12, 14\}$, `min_samples_leaf` $\in \{5, 10, 20, 30, 40, 50\}$, and `max_features` $\in \{0.5, 0.7, 1.0, \text{"sqrt"}\}$.
-- **`MLP_Regressor` (6 candidates):** `hidden_layer_sizes` $\in \{(64,), (64, 32), (128, 64)\}$, L2 penalty `alpha` $\in \{10^{-3}, 10^{-2}, 10^{-1}\}$, and `learning_rate_init` $\in \{5 \times 10^{-4}, 10^{-3}\}$.
+- **`Ridge_Regression` (3 candidates):** $\alpha \in \{1, 10, 50\}$.
+- **`Random_Forest` (3 candidates):** `(n_estimators=200, max_depth=10, min_samples_leaf=20, max_features=0.5)`, `(250, 12, 40, 0.7)`, and `(300, 12, 50, 0.5)`.
+- **`MLP_Regressor` (3 candidates):** `((64,), alpha=0.01)`, `((64, 32), alpha=0.01)`, and `((128, 64), alpha=0.1)` with `learning_rate_init=0.001`.
 
 ### 1.4 Three-Way Feature Ablation Design
 To quantify the marginal predictive value of engineered basketball domain features, `run_ablation_study()` evaluates all four models across three nested feature sets (`src/features.py`) using identical sample counts (70,224 train / 25,180 val / 25,650 test):
@@ -69,17 +69,17 @@ Table 3 presents held-out `2025-26` test metrics across all three feature sets (
 | Feature Set | Features | Model | Test MAE | Test RMSE | Test $R^2$ |
 | :--- | :---: | :--- | :---: | :---: | :---: |
 | `minimal` | 3 | `Naive_Roll10` | 4.7141 | 6.1760 | 0.4927 |
-| `minimal` | 3 | `Ridge_Regression` | 4.7184 | 6.1418 | 0.4983 |
-| `minimal` | 3 | `Random_Forest` | 4.7344 | 6.1522 | 0.4966 |
-| `minimal` | 3 | `MLP_Regressor` | 4.7183 | 6.1367 | 0.4991 |
-| `box_score` | 17 | `Ridge_Regression` | 4.6903 | 6.1064 | 0.5041 |
-| `box_score` | 17 | `Random_Forest` | 4.7030 | 6.1050 | 0.5043 |
-| `box_score` | 17 | `MLP_Regressor` | 4.7063 | 6.1092 | 0.5036 |
+| `minimal` | 3 | `Ridge_Regression` | 4.7177 | 6.1419 | 0.4983 |
+| `minimal` | 3 | `Random_Forest` | 4.7354 | 6.1541 | 0.4963 |
+| `minimal` | 3 | `MLP_Regressor` | 4.7220 | 6.1362 | 0.4992 |
+| `box_score` | 17 | `Ridge_Regression` | 4.6906 | 6.1069 | 0.5040 |
+| `box_score` | 17 | `Random_Forest` | 4.7066 | 6.1091 | 0.5036 |
+| `box_score` | 17 | `MLP_Regressor` | 4.7128 | 6.1148 | 0.5027 |
 | `full_context` | 51 | `Ridge_Regression` | 4.5803 | **5.9718** | **0.5257** |
 | `full_context` | 51 | `Random_Forest` | 4.6011 | 5.9906 | 0.5227 |
 | `full_context` | 51 | `MLP_Regressor` | **4.5734** | 5.9857 | 0.5235 |
 
 **Ablation Takeaways:**
-1. **`minimal` -> `box_score` (3 -> 17 features):** Adding 14 rolling box-score volume and efficiency proxies (`fga`, `fg3a`, `fta`, `ast`, `reb`, `tov`, `plus_minus`, etc.) reduces best-model test RMSE from **6.1367** (`MLP_Regressor`) to **6.1050** (`Random_Forest`), a **-0.0317 RMSE** improvement (+0.0052 $R^2$).
-2. **`box_score` -> `full_context` (17 -> 51 features):** Adding multi-window/EWMA form, season-to-date priors, efficiency rates, schedule/rest, and opponent defensive context produces a much larger leap—dropping best test RMSE from **6.1050** (`Random_Forest`) to **5.9718** (`Ridge_Regression`), an additional **-0.1332 RMSE** reduction (+0.0214 $R^2$).
+1. **`minimal` -> `box_score` (3 -> 17 features):** Adding 14 rolling box-score volume and efficiency proxies (`fga`, `fg3a`, `fta`, `ast`, `reb`, `tov`, `plus_minus`, etc.) reduces best-model test RMSE from **6.1362** (`MLP_Regressor`) to **6.1069** (`Ridge_Regression`), a **-0.0293 RMSE** improvement (+0.0048 $R^2$).
+2. **`box_score` -> `full_context` (17 -> 51 features):** Adding multi-window/EWMA form, season-to-date priors, efficiency rates, schedule/rest, and opponent defensive context produces a much larger leap—dropping best test RMSE from **6.1069** (`Ridge_Regression`) to **5.9718** (`Ridge_Regression`), an additional **-0.1351 RMSE** reduction (+0.0217 $R^2$).
 3. Across all model families, **feature engineering contributes roughly 7x more error reduction than switching model architectures** within a fixed feature set (`full_context` vs. `box_score` saves ~0.13 RMSE, whereas the spread across tuned ML models on `full_context` is 0.0188 RMSE).
