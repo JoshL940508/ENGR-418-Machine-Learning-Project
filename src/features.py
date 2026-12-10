@@ -6,7 +6,7 @@ import pandas as pd
 
 from src.config import FEATURE_SETS, TARGET_COL
 
-MINIMAL_STAT_COLS: list[str] = ["pts", "minutes", "pf"]
+MINIMAL_STAT_COLS: list[str] = ["pts", "minutes", "fgm", "fga"]
 
 BOX_SCORE_STAT_COLS: list[str] = [
     "pts",
@@ -27,9 +27,6 @@ BOX_SCORE_STAT_COLS: list[str] = [
     "pf",
     "plus_minus",
 ]
-
-# Backward-compatible alias
-ROLLING_STAT_COLS = BOX_SCORE_STAT_COLS
 
 
 def _add_full_context_features(
@@ -189,7 +186,7 @@ def build_features(
     via `.shift(1)` before `.rolling(...)`, and the target is row t's `pts`.
 
     Supported `feature_set` values:
-    - "minimal": 10-game rolling averages of `pts`, `minutes`, `pf` (3 features).
+    - "minimal": 10-game rolling averages of `pts`, `minutes`, `fgm`, `fga` (4 features).
     - "box_score": 10-game rolling averages of all 17 box-score stats (17 features).
     - "full_context": box-score features + multi-window, efficiency, schedule, and
       opponent defensive features (51 features).
@@ -216,12 +213,3 @@ def build_features(
 
     df_feat = df_feat.dropna(subset=feature_cols + [TARGET_COL]).reset_index(drop=True)
     return df_feat, feature_cols
-
-
-def build_baseline_features(
-    df: pd.DataFrame,
-    window: int = 10,
-    min_periods: int = 10,
-) -> tuple[pd.DataFrame, list[str]]:
-    """Convenience wrapper for the default 17-feature rolling box-score baseline."""
-    return build_features(df, feature_set="box_score", window=window, min_periods=min_periods)
