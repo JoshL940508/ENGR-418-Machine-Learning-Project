@@ -6,7 +6,6 @@ from pathlib import Path
 
 DATA_DIR = Path("data")
 RESULTS_DIR = Path("results")
-FIGURES_DIR = RESULTS_DIR / "figures"
 
 TARGET_COL = "pts"
 RANDOM_SEED = 42

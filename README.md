@@ -9,7 +9,7 @@ Single-game scoring is a noisy prediction problem driven by role, shot volume, m
 ## Key Findings
 
 - **All learned models beat the naive baseline.** The best model (Ridge Regression) lowers test RMSE from **6.176 → 5.972** and raises R² from **0.493 → 0.526**.
-- **Features matter more than the choice of model.** Going from 17 to 51 features lowers RMSE by ~0.13, while all tuned ML models finish within 0.02 RMSE of each other.
+- **Features matter more than the choice of model.** Going from 17 to 51 features lowers RMSE by ~0.13, while all ML models finish within 0.02 RMSE of each other.
 - **Big scoring nights are hard to predict.** Every model under-predicts 30+ point games by ~11.5 points on average and over-predicts 0–9 point games by ~3 points. The models predict close to a player's average.
 - **Recent minutes, shot volume, and long-term scoring level drive predictions.** SHAP on Ridge Regression ranks `minutes_ewm5`, `fga_ewm5`, `fga_season_avg`, and `pts_roll20` highest. Long rest (`rest_days`) *lowers* predictions, which is consistent with players returning from injury on limited minutes.
 
@@ -22,23 +22,23 @@ Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game
 - **No future leakage:** every feature for game *t* is computed only from games before *t* (`.shift(1)` before every rolling/expanding window; opponent features use only earlier dates).
 - **Chronological split by season:**
   - Train: `2021-22`, `2022-23`, `2023-24` (70,224 rows)
-  - Validation: `2024-25` (25,180 rows), used for tuning and feature-set decisions
+  - Validation: `2024-25` (25,180 rows), used for feature-set decisions
   - Test: `2025-26` (25,650 rows), held out until final evaluation
 - **Feature sets (`--feature-set`):**
-  - `minimal` (3): 10-game rolling `pts`, `minutes`, `pf`
+  - `minimal` (4): 10-game rolling `pts`, `minutes`, `fgm`, `fga`
   - `box_score` (17): 10-game rolling averages of all box-score stats
   - `full_context` (51): `box_score` + 3/5/20-game windows, 5-game EWMAs, volatility, momentum, season-to-date averages, TS%/eFG%/per-minute rates, home/rest/back-to-back, and opponent defense / team scoring context
 - **Models:** `Naive_Roll10`, `Ridge_Regression`, `Random_Forest`, `MLP_Regressor`
-- **Tuning:** every candidate trains on the train seasons and the one with the lowest RMSE on the `2024-25` validation season wins (no shuffled CV, since that would leak future games into training).
+- **Hyperparameters:** each model uses one fixed setting with no validation search: Ridge (α = 1), Random Forest (200 trees, max depth 10, min 5 samples per leaf) and MLP (64-32 hidden units, early stopping). Ridge and the MLP standardize features first.
 
-## Results (`full_context`, 51 features, tuned)
+## Results (`full_context`, 51 features)
 
 | Model | Val MAE | Val RMSE | Val R² | Test MAE | Test RMSE | Test R² |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `Naive_Roll10` | 4.7675 | 6.2317 | 0.5007 | 4.7141 | 6.1760 | 0.4927 |
 | `Ridge_Regression` | **4.6175** | **6.0217** | **0.5338** | 4.5803 | **5.9718** | **0.5257** |
 | `MLP_Regressor` | **4.6175** | 6.0435 | 0.5304 | **4.5734** | 5.9857 | 0.5235 |
-| `Random_Forest` | 4.6377 | 6.0351 | 0.5317 | 4.6011 | 5.9906 | 0.5227 |
+| `Random_Forest` | 4.6427 | 6.0385 | 0.5312 | 4.6080 | 5.9980 | 0.5215 |
 
 ![Model comparison](results/figures/model_comparison.png)
 
@@ -46,7 +46,7 @@ Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game
 
 | Feature Set | # Features | Best Test RMSE | Best Model |
 | :--- | :---: | :---: | :--- |
-| `minimal` | 3 | 6.1362 | `MLP_Regressor` |
+| `minimal` | 4 | 6.1246 | `MLP_Regressor` |
 | `box_score` | 17 | 6.1069 | `Ridge_Regression` |
 | `full_context` | 51 | **5.9718** | `Ridge_Regression` |
 
@@ -64,7 +64,7 @@ Test-season errors grouped by player role (recent minutes) and by actual points 
 
 ### Feature Importance (SHAP)
 
-SHAP values from tuned Ridge Regression on a 3,000-game test sample (`results/shap_importance_ridge.csv`):
+SHAP values from Ridge Regression on a 3,000-game test sample (`results/shap_importance_ridge.csv`):
 
 ![SHAP summary](results/figures/shap_beeswarm_ridge.png)
 
@@ -78,10 +78,10 @@ Top features by mean |SHAP|: `minutes_ewm5` (2.24), `fga_ewm5` (1.25), `fga_seas
 │   ├── config.py           # Paths, season splits, feature-set names
 │   ├── data_loader.py      # Multi-season loading & chronological split
 │   ├── features.py         # Leakage-free rolling & context features
-│   ├── train.py            # Models, validation tuning, ablation study
+│   ├── train.py            # Models, ablation study
 │   ├── evaluate.py         # Plots, error analysis, SHAP
 │   └── 418_Project.ipynb   # Early exploratory Colab prototype
-├── results/                # Metrics, tuning results, importances, figures/
+├── results/                # Metrics, importances, figures/
 ├── report/                 # IEEE LaTeX report & drafts
 ├── run_pipeline.py         # End-to-end command-line entry point
 ├── CONTRIBUTING.md         # Team roles, ML rules & PR workflow
@@ -93,8 +93,8 @@ Top features by mean |SHAP|: `minutes_ewm5` (2.24), `fga_ewm5` (1.25), `fga_seas
 ```bash
 pip install -r requirements.txt
 
-# Final results: tuned models + error analysis + SHAP
-python run_pipeline.py --feature-set full_context --tune --analysis
+# Final results: models + error analysis + SHAP + overfitting curves
+python run_pipeline.py --feature-set full_context --analysis
 
 # 3-way feature ablation study
 python run_pipeline.py --ablation
