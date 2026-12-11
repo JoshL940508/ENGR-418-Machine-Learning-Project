@@ -11,7 +11,7 @@ Single-game scoring is a noisy prediction problem driven by role, shot volume, m
 - **All learned models beat the naive baseline.** The best model (Ridge Regression) lowers test RMSE from **6.176 → 5.972** and raises R² from **0.493 → 0.526**.
 - **Features matter more than the choice of model.** Going from 17 to 51 features lowers RMSE by ~0.135, while all ML models finish within 0.03 RMSE of each other (0.0262 spread on `full_context`).
 - **Big scoring nights are hard to predict.** Every model under-predicts 30+ point games by ~11.5 points on average and over-predicts 0–9 point games by ~3 points. The models predict close to a player's average.
-- **Recent minutes, shot volume, and long-term scoring level drive predictions.** SHAP on Ridge Regression ranks `minutes_ewm5`, `fga_ewm5`, `fga_season_avg`, and `pts_roll20` highest. Long rest (`rest_days`) *lowers* predictions, which is consistent with players returning from injury on limited minutes.
+- **Recent minutes, shot volume, and long-term scoring level drive predictions.** Standardized Ridge coefficients rank `minutes_ewm5` (+2.81), `fga_ewm5` (+1.59), `fga_season_avg` (+1.32), and `pts_roll20` (+1.29) highest. Long rest (`rest_days`, -0.28) *lowers* predictions, which is consistent with players returning from injury on limited minutes.
 
 ## Dataset
 
@@ -70,13 +70,13 @@ Test-season errors grouped by player role (recent minutes) and by actual points 
 ![Error by scoring tier](results/figures/error_by_scoring_tier.png)
 ![Error by role](results/figures/error_by_role.png)
 
-### Feature Importance (SHAP)
+### Feature Weights (Ridge Regression)
 
-SHAP values from Ridge Regression on a 3,000-game test sample (`results/shap_importance_ridge.csv`):
+Standardized linear weights from Ridge Regression on `full_context` (`results/feature_importances_ridge_regression.csv`):
 
-![SHAP summary](results/figures/shap_beeswarm_ridge.png)
+![Ridge coefficients](results/figures/ridge_coefficients.png)
 
-Top features by mean |SHAP|: `minutes_ewm5` (2.29), `fga_ewm5` (1.28), `fga_season_avg` (1.06), `pts_roll20` (1.03), `fga_roll10` (0.95). Context features (`rest_days`, `opp_pts_allowed_roll10`) add smaller but consistent effects.
+Top positive standardized weights (points per 1 SD): `minutes_ewm5` (+2.81), `fga_ewm5` (+1.59), `fga_season_avg` (+1.32), `pts_roll20` (+1.29), while collinear horizons split weight (e.g., `fga_roll10` = -1.18). Context features (`rest_days` -0.28, `opp_pts_allowed_roll10` +0.22) add smaller, consistent adjustments.
 
 ## Repository Structure
 
@@ -88,7 +88,7 @@ Top features by mean |SHAP|: `minutes_ewm5` (2.29), `fga_ewm5` (1.28), `fga_seas
 │   ├── features.py         # Leakage-free rolling & context features
 │   ├── positions.py        # Basketball-Reference position scraper & encoder (PG=1..C=5)
 │   ├── train.py            # Models, ablation study, & auxiliary comparison runners
-│   ├── evaluate.py         # Plots, error analysis, SHAP & overfitting curves
+│   ├── evaluate.py         # Plots, error analysis & overfitting curves
 │   └── 418_Project.ipynb   # Early exploratory Colab prototype
 ├── results/                # Metrics, importances, overfitting_curves, with_position/, figures/
 ├── report/                 # IEEE LaTeX report & documentation
@@ -102,7 +102,7 @@ Top features by mean |SHAP|: `minutes_ewm5` (2.29), `fga_ewm5` (1.28), `fga_seas
 ```bash
 pip install -r requirements.txt
 
-# Final results: models + error analysis + SHAP + overfitting curves
+# Final results: models + error analysis + overfitting curves
 python run_pipeline.py --feature-set full_context --analysis
 
 # 3-way feature ablation study (minimal, box_score, full_context)
@@ -115,7 +115,7 @@ python run_pipeline.py --drop-long-absences  # Long-absence sensitivity check
 python run_pipeline.py --poly                # Degree-2 polynomial feature check
 ```
 
-Outputs are written to `results/` (`metrics.csv`, `error_analysis.csv`, `shap_importance_ridge.csv`, `test_predictions.csv`, and others) and `results/figures/`.
+Outputs are written to `results/` (`metrics.csv`, `error_analysis.csv`, `feature_importances_ridge_regression.csv`, `test_predictions.csv`, and others) and `results/figures/`.
 
 ## Limitations & Future Work
 
@@ -129,4 +129,4 @@ Outputs are written to `results/` (`metrics.csv`, `error_analysis.csv`, `shap_im
 | :--- | :--- |
 | **`rcxiao43`** | Built modular leakage-free pipeline (`data_loader.py`, `run_pipeline.py`, `CONTRIBUTING.md`; PR #1), engineered 51 `full_context` features (`features.py`; PR #2), standardized 4-model scope & compiled IEEE LaTeX report (`report/main.tex`; PR #5, #6, #9). |
 | **`Muunii329`** | Added `MLP_Regressor`, chronological validation workflow, 3-way feature ablation (`train.py`; PR #3, commit `d8ce6d0`), and `report/methods_and_results.md`. |
-| **`JoshL940508`** | Implemented subgroup error analysis, SHAP explanations, & `README.md` (`evaluate.py`; PR #4); added overfitting curves, long-absence filter, position diagnostic (`positions.py`), & polynomial checks (PR #7); refined `minimal` to 3 features (PR #8). |
+| **`JoshL940508`** | Implemented subgroup error analysis & `README.md` (`evaluate.py`; PR #4); added overfitting curves, long-absence filter, position diagnostic (`positions.py`), & polynomial checks (PR #7); refined `minimal` to 3 features (PR #8). |

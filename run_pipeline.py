@@ -11,7 +11,6 @@ from src.evaluate import (
     generate_plots,
     plot_overfitting_curves,
     run_error_analysis,
-    run_shap_analysis,
 )
 from src.features import build_features
 from src.train import (
@@ -58,7 +57,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--analysis",
         action="store_true",
-        help="Run subgroup error analysis and SHAP interpretability (full_context).",
+        help="Run subgroup error analysis and overfitting curves (full_context).",
     )
     parser.add_argument(
         "--curves",
@@ -179,7 +178,6 @@ def main() -> None:
         df_fc, fc_cols = build_features(
             df_raw, feature_set="full_context", window=args.window, min_periods=args.window
         )
-        run_shap_analysis(df_fc, fc_cols, results_dir=args.results_dir)
         plot_overfitting_curves(df_fc, fc_cols, results_dir=args.results_dir)
 
 
