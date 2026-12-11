@@ -6,7 +6,7 @@ import pandas as pd
 
 from src.config import FEATURE_SETS, TARGET_COL
 
-MINIMAL_STAT_COLS: list[str] = ["pts", "minutes", "fgm", "fga"]
+MINIMAL_STAT_COLS: list[str] = ["pts", "minutes", "fga"]
 
 BOX_SCORE_STAT_COLS: list[str] = [
     "pts",
