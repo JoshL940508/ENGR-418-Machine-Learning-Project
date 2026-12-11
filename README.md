@@ -9,13 +9,13 @@ Single-game scoring is a noisy prediction problem driven by role, shot volume, m
 ## Key Findings
 
 - **All learned models beat the naive baseline.** The best model (Ridge Regression) lowers test RMSE from **6.176 → 5.972** and raises R² from **0.493 → 0.526**.
-- **Features matter more than the choice of model.** Going from 17 to 51 features lowers RMSE by ~0.13, while all ML models finish within 0.02 RMSE of each other.
+- **Features matter more than the choice of model.** Going from 17 to 51 features lowers RMSE by ~0.135, while all ML models finish within 0.03 RMSE of each other (0.0262 spread on `full_context`).
 - **Big scoring nights are hard to predict.** Every model under-predicts 30+ point games by ~11.5 points on average and over-predicts 0–9 point games by ~3 points. The models predict close to a player's average.
 - **Recent minutes, shot volume, and long-term scoring level drive predictions.** SHAP on Ridge Regression ranks `minutes_ewm5`, `fga_ewm5`, `fga_season_avg`, and `pts_roll20` highest. Long rest (`rest_days`) *lowers* predictions, which is consistent with players returning from injury on limited minutes.
 
 ## Dataset
 
-Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game_logs_2025-26.parquet`) with per-player box scores: `pts`, `minutes`, `reb`, `ast`, `fgm/fga`, `fg3m/fg3a`, `ftm/fta`, `oreb`, `dreb`, `stl`, `blk`, `tov`, `pf`, `plus_minus`, `home`, `team`, `opponent`, `game_date`.
+Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game_logs_2025-26.parquet`) sourced from [`Sangameshsb/nba-game-logs`](https://huggingface.co/datasets/Sangameshsb/nba-game-logs/tree/main) on Hugging Face, containing per-player box scores: `pts`, `minutes`, `reb`, `ast`, `fgm/fga`, `fg3m/fg3a`, `ftm/fta`, `oreb`, `dreb`, `stl`, `blk`, `tov`, `pf`, `plus_minus`, `home`, `team`, `opponent`, `game_date`. For the auxiliary position diagnostic, `data/player_positions.csv` maps season-level player positions (`PG`–`C`) from Basketball-Reference via `python -m src.positions`.
 
 ## Methodology
 
@@ -47,10 +47,18 @@ Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game
 | Feature Set | # Features | Best Test RMSE | Best Model |
 | :--- | :---: | :---: | :--- |
 | `minimal` | 3 | 6.1247 | `MLP_Regressor` |
-| `box_score` | 17 | 6.1069 | `Ridge_Regression` |
+| `box_score` | 17 | 6.1070 | `Ridge_Regression` |
 | `full_context` | 51 | **5.9718** | `Ridge_Regression` |
 
 ![Feature set comparison](results/figures/ablation_comparison.png)
+
+### Diagnostics: Overfitting Curves & Auxiliary Experiments
+
+- **Complexity & Overfitting Curves (`results/overfitting_curves.csv`):** Sweeping Ridge $\alpha \in [0.01, 10^5]$, Random Forest `max_depth` $\in [2, 25]$, and MLP training epochs (`1–120`) on train (`2021–24`) vs. validation (`2024–25`) confirms that the ~6.0 RMSE floor is an irreducible data ceiling rather than underfitting or overfitting. Ridge stays virtually flat (`train 6.027`, `val 6.022` for $\alpha \le 100$); Random Forest begins overfitting past `max_depth=8` (`val 6.043 -> 6.092`); and MLP validation RMSE reaches its minimum at epoch 14 (`6.044`) before climbing to `6.141`, validating early stopping.
+
+![Overfitting curves](results/figures/overfitting_curves.png)
+
+- **Player Position Diagnostic (`results/with_position/position_metrics.csv`):** On `64,287` long-absence-filtered rows (`99.4%` same-season match across `PG`–`C`, 3 unmatched players dropped), appending discrete position labels to `box_score` produces negligible or slightly negative test RMSE change (`Ridge`: `6.0825 -> 6.0822`, `Random_Forest`: `6.0893 -> 6.0907`, `MLP_Regressor`: `6.0899 -> 6.1010`). Continuous rolling box-score profiles already encode player role.
 
 ### Error Analysis
 
@@ -68,21 +76,22 @@ SHAP values from Ridge Regression on a 3,000-game test sample (`results/shap_imp
 
 ![SHAP summary](results/figures/shap_beeswarm_ridge.png)
 
-Top features by mean |SHAP|: `minutes_ewm5` (2.24), `fga_ewm5` (1.25), `fga_season_avg` (1.05), `pts_roll20` (1.02), `fga_roll10` (0.89). Context features (`rest_days`, `opp_pts_allowed_roll10`) add smaller but consistent effects.
+Top features by mean |SHAP|: `minutes_ewm5` (2.29), `fga_ewm5` (1.28), `fga_season_avg` (1.06), `pts_roll20` (1.03), `fga_roll10` (0.95). Context features (`rest_days`, `opp_pts_allowed_roll10`) add smaller but consistent effects.
 
 ## Repository Structure
 
 ```text
-├── data/                   # Five seasons of NBA game logs (.parquet)
+├── data/                   # Five seasons of NBA game logs (.parquet) & player_positions.csv
 ├── src/
 │   ├── config.py           # Paths, season splits, feature-set names
-│   ├── data_loader.py      # Multi-season loading & chronological split
+│   ├── data_loader.py      # Multi-season loading, seasonal split & long-absence filter
 │   ├── features.py         # Leakage-free rolling & context features
-│   ├── train.py            # Models, ablation study
-│   ├── evaluate.py         # Plots, error analysis, SHAP
+│   ├── positions.py        # Basketball-Reference position scraper & encoder (PG=1..C=5)
+│   ├── train.py            # Models, ablation study, & auxiliary comparison runners
+│   ├── evaluate.py         # Plots, error analysis, SHAP & overfitting curves
 │   └── 418_Project.ipynb   # Early exploratory Colab prototype
-├── results/                # Metrics, importances, figures/
-├── report/                 # IEEE LaTeX report & drafts
+├── results/                # Metrics, importances, overfitting_curves, with_position/, figures/
+├── report/                 # IEEE LaTeX report & documentation
 ├── run_pipeline.py         # End-to-end command-line entry point
 ├── CONTRIBUTING.md         # Team roles, ML rules & PR workflow
 └── requirements.txt
@@ -96,8 +105,14 @@ pip install -r requirements.txt
 # Final results: models + error analysis + SHAP + overfitting curves
 python run_pipeline.py --feature-set full_context --analysis
 
-# 3-way feature ablation study
+# 3-way feature ablation study (minimal, box_score, full_context)
 python run_pipeline.py --ablation
+
+# Diagnostic experiments
+python run_pipeline.py --curves              # Training vs. validation complexity curves
+python run_pipeline.py --add-position        # Position feature diagnostic (box_score)
+python run_pipeline.py --drop-long-absences  # Long-absence sensitivity check
+python run_pipeline.py --poly                # Degree-2 polynomial feature check
 ```
 
 Outputs are written to `results/` (`metrics.csv`, `error_analysis.csv`, `shap_importance_ridge.csv`, `test_predictions.csv`, and others) and `results/figures/`.
@@ -107,3 +122,11 @@ Outputs are written to `results/` (`metrics.csv`, `error_analysis.csv`, `shap_im
 - No injury, lineup, or minutes-restriction data, the main cause of large misses on breakout and low-minute games.
 - Predictions are single numbers; adding prediction intervals (quantile regression) would better show how uncertain a single game is.
 - Player-specific or opponent-matchup models could help capture star-level variation.
+
+## Team & Contributions
+
+| Member | Primary Contributions |
+| :--- | :--- |
+| **`rcxiao43`** | Built modular leakage-free pipeline (`data_loader.py`, `run_pipeline.py`, `CONTRIBUTING.md`; PR #1), engineered 51 `full_context` features (`features.py`; PR #2), standardized 4-model scope & compiled IEEE LaTeX report (`report/main.tex`; PR #5, #6, #9). |
+| **`Muunii329`** | Added `MLP_Regressor`, chronological validation workflow, 3-way feature ablation (`train.py`; PR #3, commit `d8ce6d0`), and `report/methods_and_results.md`. |
+| **`JoshL940508`** | Implemented subgroup error analysis, SHAP explanations, & `README.md` (`evaluate.py`; PR #4); added overfitting curves, long-absence filter, position diagnostic (`positions.py`), & polynomial checks (PR #7); refined `minimal` to 3 features (PR #8). |
