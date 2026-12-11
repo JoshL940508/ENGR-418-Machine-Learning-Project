@@ -1,4 +1,4 @@
-"""Visualization, error analysis, and SHAP hooks for model evaluation."""
+"""Visualization, error analysis, and overfitting curves for model evaluation."""
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ def generate_plots(results_dir: Path | str = RESULTS_DIR) -> None:
     fig.savefig(fig_dir / "actual_vs_predicted.png", dpi=300)
     plt.close(fig)
 
-    # 3. Top 10 Feature Importances
+    # 3. Top 10 Feature Importances (Random Forest)
     if rf_imp_path.exists():
         top_imp = pd.read_csv(rf_imp_path).head(10).sort_values("importance", ascending=True)
         fig, ax = plt.subplots(figsize=(8, 5))
@@ -77,6 +77,28 @@ def generate_plots(results_dir: Path | str = RESULTS_DIR) -> None:
         ax.set_xlabel("Gini Importance")
         fig.tight_layout()
         fig.savefig(fig_dir / "feature_importance_rf.png", dpi=300)
+        plt.close(fig)
+
+    # 4. Top 12 Standardized Ridge Regression Coefficients
+    ridge_imp_path = res_dir / "feature_importances_ridge_regression.csv"
+    if ridge_imp_path.exists():
+        top_ridge = (
+            pd.read_csv(ridge_imp_path)
+            .head(12)
+            .sort_values("abs_coef", ascending=True)
+        )
+        colors = ["#1B365D" if c >= 0 else "#C53030" for c in top_ridge["coef"]]
+        fig, ax = plt.subplots(figsize=(7.5, 4.8))
+        ax.barh(top_ridge["feature"], top_ridge["coef"], color=colors)
+        ax.axvline(0.0, color="#64748B", linewidth=0.9)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.xaxis.grid(True, linestyle="--", alpha=0.4)
+        ax.yaxis.grid(False)
+        ax.set_title("Top 12 Standardized Ridge Coefficients (full_context)")
+        ax.set_xlabel("Standardized Coefficient (Points per 1 SD)")
+        fig.tight_layout()
+        fig.savefig(fig_dir / "ridge_coefficients.png", dpi=300)
         plt.close(fig)
 
 
@@ -137,71 +159,6 @@ def run_error_analysis(results_dir: Path | str = RESULTS_DIR) -> pd.DataFrame:
     print("\n=== Error Analysis (test 2025-26) ===")
     print(summary.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
     return summary
-
-def run_shap_analysis(
-    df_feat: pd.DataFrame,
-    feature_cols: list[str],
-    results_dir: Path | str = RESULTS_DIR,
-    n_sample: int = 3000,
-) -> None:
-    """Fit Ridge Regression on train seasons and explain a test sample with SHAP."""
-    import shap
-
-    from src.data_loader import split_by_season
-    from src.train import get_models
-
-    results_dir = Path(results_dir)
-    fig_dir = results_dir / "figures"
-    fig_dir.mkdir(parents=True, exist_ok=True)
-
-    train_df, _, test_df = split_by_season(df_feat)
-    pipeline = get_models()["Ridge_Regression"]
-    pipeline.fit(train_df[feature_cols], train_df[TARGET_COL])
-
-    scaler = pipeline.named_steps["scaler"]
-    ridge_model = pipeline.named_steps["model"]
-    X_train_scaled = pd.DataFrame(
-        scaler.transform(train_df[feature_cols]),
-        columns=feature_cols,
-        index=train_df.index,
-    )
-    X_sample_raw = test_df[feature_cols].sample(
-        n=min(n_sample, len(test_df)), random_state=42
-    )
-    X_sample_scaled = pd.DataFrame(
-        scaler.transform(X_sample_raw),
-        columns=feature_cols,
-        index=X_sample_raw.index,
-    )
-    explainer = shap.LinearExplainer(ridge_model, X_train_scaled)
-    shap_values = explainer(X_sample_scaled)
-
-    shap.plots.beeswarm(shap_values, max_display=15, show=False)
-    plt.title("SHAP Summary - Ridge Regression (2025-26 test sample)")
-    plt.tight_layout()
-    plt.savefig(fig_dir / "shap_beeswarm_ridge.png", dpi=300, bbox_inches="tight")
-    plt.close()
-
-    shap.plots.bar(shap_values, max_display=15, show=False)
-    plt.title("Mean |SHAP| - Ridge Regression")
-    plt.tight_layout()
-    plt.savefig(fig_dir / "shap_bar_ridge.png", dpi=300, bbox_inches="tight")
-    plt.close()
-
-    # One local explanation: the highest-scoring game in the sample
-    idx = int(np.argmax(test_df.loc[X_sample_raw.index, TARGET_COL].to_numpy()))
-    shap.plots.waterfall(shap_values[idx], max_display=12, show=False)
-    plt.tight_layout()
-    plt.savefig(fig_dir / "shap_waterfall_example.png", dpi=300, bbox_inches="tight")
-    plt.close()
-
-    mean_abs = pd.DataFrame({
-        "feature": feature_cols,
-        "mean_abs_shap": np.abs(shap_values.values).mean(axis=0),
-    }).sort_values("mean_abs_shap", ascending=False)
-    mean_abs.to_csv(results_dir / "shap_importance_ridge.csv", index=False)
-    print("\n=== Top 10 SHAP features (Ridge Regression) ===")
-    print(mean_abs.head(10).to_string(index=False))
 
 
 def plot_overfitting_curves(
