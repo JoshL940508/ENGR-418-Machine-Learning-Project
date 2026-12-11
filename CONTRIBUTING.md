@@ -11,7 +11,7 @@ This document defines the shared conventions, file ownership, and PR workflow fo
    - Never use same-game stats (`minutes`, `fgm`, `fga`, `plus_minus`, etc.) as features.
 3. **Strict Chronological Split (`src/config.py`):**
    - **Train:** `2021-22`, `2022-23`, `2023-24`
-   - **Validation:** `2024-25` (used for tuning & feature ablation decisions)
+   - **Validation:** `2024-25` (used for feature ablation & overfitting diagnostics)
    - **Test:** `2025-26` (untouched until final evaluation)
 4. **Relative Paths Only:** Read data from `src.config.DATA_DIR` (`data/`) and write outputs to `src.config.RESULTS_DIR` (`results/`). Never hardcode Colab `/content/...` paths.
 

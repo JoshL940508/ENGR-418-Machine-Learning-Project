@@ -186,7 +186,7 @@ def build_features(
     via `.shift(1)` before `.rolling(...)`, and the target is row t's `pts`.
 
     Supported `feature_set` values:
-    - "minimal": 10-game rolling averages of `pts`, `minutes`, `fgm`, `fga` (4 features).
+    - "minimal": 10-game rolling averages of `pts`, `minutes`, `fga` (3 features).
     - "box_score": 10-game rolling averages of all 17 box-score stats (17 features).
     - "full_context": box-score features + multi-window, efficiency, schedule, and
       opponent defensive features (51 features).
