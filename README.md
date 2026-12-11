@@ -25,7 +25,7 @@ Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game
   - Validation: `2024-25` (25,180 rows), used for feature-set decisions
   - Test: `2025-26` (25,650 rows), held out until final evaluation
 - **Feature sets (`--feature-set`):**
-  - `minimal` (4): 10-game rolling `pts`, `minutes`, `fgm`, `fga`
+  - `minimal` (3): 10-game rolling `pts`, `minutes`, `fga`
   - `box_score` (17): 10-game rolling averages of all box-score stats
   - `full_context` (51): `box_score` + 3/5/20-game windows, 5-game EWMAs, volatility, momentum, season-to-date averages, TS%/eFG%/per-minute rates, home/rest/back-to-back, and opponent defense / team scoring context
 - **Models:** `Naive_Roll10`, `Ridge_Regression`, `Random_Forest`, `MLP_Regressor`
@@ -46,7 +46,7 @@ Five season-level Parquet files in `data/` (`game_logs_2021-22.parquet` to `game
 
 | Feature Set | # Features | Best Test RMSE | Best Model |
 | :--- | :---: | :---: | :--- |
-| `minimal` | 4 | 6.1246 | `MLP_Regressor` |
+| `minimal` | 3 | 6.1247 | `MLP_Regressor` |
 | `box_score` | 17 | 6.1069 | `Ridge_Regression` |
 | `full_context` | 51 | **5.9718** | `Ridge_Regression` |
 
