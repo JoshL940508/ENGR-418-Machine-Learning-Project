@@ -135,7 +135,6 @@ def train_and_evaluate(
             meta_cols.append(opt_col)
     test_preds = test_df[meta_cols].copy()
 
-    # 1. Naive Baseline (rolling points average)
     roll_col = next((c for c in feature_cols if c.startswith("pts_roll")), feature_cols[0])
     val_naive = X_val[roll_col].to_numpy()
     test_naive = X_test[roll_col].to_numpy()
@@ -151,7 +150,6 @@ def train_and_evaluate(
             }
         )
 
-    # 2. Registered ML Models
     for name, estimator in models.items():
         estimator.fit(X_train, y_train)
         val_pred = estimator.predict(X_val)
@@ -351,7 +349,6 @@ def run_long_absence_comparison(
     results.insert(0, "feature_set", feature_set)
     results.to_csv(out_dir / "absence_filter_metrics.csv", index=False)
 
-    # Side-by-side test RMSE table
     test = results[results["split"] == "test"]
     table = test.pivot_table(
         index="model", columns=["trained_on", "scored_on"], values="rmse"

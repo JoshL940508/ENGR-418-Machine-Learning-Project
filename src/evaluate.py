@@ -24,7 +24,6 @@ def generate_plots(results_dir: Path | str = RESULTS_DIR) -> None:
 
     sns.set_theme(style="whitegrid", context="notebook")
 
-    # 1. Test-set MAE & RMSE Comparison
     test_metrics = metrics_df[metrics_df["split"] == "test"].melt(
         id_vars="model", value_vars=["mae", "rmse"], var_name="metric", value_name="score"
     )
@@ -39,7 +38,6 @@ def generate_plots(results_dir: Path | str = RESULTS_DIR) -> None:
     fig.savefig(fig_dir / "model_comparison.png", dpi=300)
     plt.close(fig)
 
-    # 2. Actual vs Predicted Scatter (Best test-RMSE model available in test_predictions.csv)
     test_rows = metrics_df[metrics_df["split"] == "test"].copy()
     test_rows = test_rows[test_rows["model"].apply(lambda m: f"pred_{m}" in test_preds.columns)]
     best_row = test_rows.sort_values("rmse", ascending=True).iloc[0]
@@ -68,7 +66,6 @@ def generate_plots(results_dir: Path | str = RESULTS_DIR) -> None:
     fig.savefig(fig_dir / "actual_vs_predicted.png", dpi=300)
     plt.close(fig)
 
-    # 3. Top 10 Feature Importances (Random Forest)
     if rf_imp_path.exists():
         top_imp = pd.read_csv(rf_imp_path).head(10).sort_values("importance", ascending=True)
         fig, ax = plt.subplots(figsize=(8, 5))
@@ -79,7 +76,6 @@ def generate_plots(results_dir: Path | str = RESULTS_DIR) -> None:
         fig.savefig(fig_dir / "feature_importance_rf.png", dpi=300)
         plt.close(fig)
 
-    # 4. Top 12 Standardized Ridge Regression Coefficients
     ridge_imp_path = res_dir / "feature_importances_ridge_regression.csv"
     if ridge_imp_path.exists():
         top_ridge = (
@@ -136,7 +132,7 @@ def run_error_analysis(results_dir: Path | str = RESULTS_DIR) -> pd.DataFrame:
                     "n": len(g),
                     "mae": err.abs().mean(),
                     "rmse": float(np.sqrt((err ** 2).mean())),
-                    "bias": err.mean(),  # negative = under-prediction
+                    "bias": err.mean(),
                 })
     summary = pd.DataFrame(rows)
     summary.to_csv(results_dir / "error_analysis.csv", index=False)
@@ -197,7 +193,6 @@ def plot_overfitting_curves(
 
     rows: list[dict] = []
 
-    # 1. Ridge vs alpha
     ridge = models["Ridge_Regression"]
     ridge_final = float(ridge.get_params()["model__alpha"])
     alphas = sorted({0.01, 0.1, 1, 10, 100, 1e3, 3e3, 1e4, 3e4, 1e5, ridge_final})
@@ -208,7 +203,6 @@ def plot_overfitting_curves(
                      "val_rmse": rmse(y_va, m.predict(X_va))})
     print(f"[Curves] Ridge done ({len(alphas)} alphas)")
 
-    # 2. Random Forest vs max_depth (other settings = final model, fewer trees)
     rf = models["Random_Forest"]
     rf_final = int(rf.get_params()["max_depth"])
     depths = sorted({2, 4, 6, 8, 10, 12, 14, 16, 20, 25, rf_final})
@@ -219,8 +213,6 @@ def plot_overfitting_curves(
                      "val_rmse": rmse(y_va, m.predict(X_va))})
         print(f"[Curves] RF depth={d} done")
 
-    # 3. MLP vs epochs. First fit the real model to see where early stopping halts,
-    # then replay training one epoch at a time (no early stopping) to draw the curve.
     mlp = clone(models["MLP_Regressor"]).fit(X_tr, y_tr)
     mlp_final = int(mlp.named_steps["model"].n_iter_)
     scaler = mlp.named_steps["scaler"]
@@ -244,7 +236,6 @@ def plot_overfitting_curves(
     curves = pd.DataFrame(rows)
     curves.to_csv(res_dir / "overfitting_curves.csv", index=False)
 
-    # Plot: one panel per model
     sns.set_theme(style="whitegrid", context="notebook")
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.4))
     specs = [

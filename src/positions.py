@@ -78,7 +78,7 @@ def fetch_positions(out_path: Path | str = POSITIONS_CSV, pause: float = 4.0) ->
     seasons = [*TRAIN_SEASONS, *VAL_SEASONS, *TEST_SEASONS]
     frames = []
     for season in seasons:
-        year = int(season[:4]) + 1  # "2021-22" -> NBA_2022
+        year = int(season[:4]) + 1
         req = urllib.request.Request(BBREF_URL.format(year=year), headers={"User-Agent": "Mozilla/5.0"})
         html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "ignore")
         parser = _PerGameTableParser()
@@ -88,7 +88,7 @@ def fetch_positions(out_path: Path | str = POSITIONS_CSV, pause: float = 4.0) ->
         df.insert(0, "season", season)
         frames.append(df)
         print(f"[Positions] {season}: {len(df)} players")
-        time.sleep(pause)  # be polite to the site
+        time.sleep(pause)
     out = pd.concat(frames, ignore_index=True)
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     out.to_csv(out_path, index=False)

@@ -38,7 +38,6 @@ def _add_full_context_features(
     """Append strictly prior-game multi-window, efficiency, schedule, and opponent features."""
     grouped = df_feat.groupby("player_id", sort=False)
 
-    # 1. Multi-window rolling means (3, 5, 20 games) without dropping extra rows
     multi_window_specs = [
         ("pts", 3, 3),
         ("pts", 5, 5),
@@ -59,7 +58,6 @@ def _add_full_context_features(
         )
         feature_cols.append(name)
 
-    # 2. EWMA (recent form), volatility, and momentum trends
     for col in ("pts", "minutes", "fga"):
         ewm_name = f"{col}_ewm5"
         df_feat[ewm_name] = grouped[col].transform(
@@ -78,7 +76,6 @@ def _add_full_context_features(
     df_feat["minutes_trend_5_20"] = df_feat["minutes_roll5"] - df_feat["minutes_roll20"]
     feature_cols.extend(["pts_trend_5_20", "minutes_trend_5_20"])
 
-    # 3. Season-to-date expanding averages (fallback to roll10 on season opener)
     season_grouped = df_feat.groupby(["player_id", "season"], sort=False)
     for col in ("pts", "minutes", "fga"):
         s_name = f"{col}_season_avg"
@@ -88,7 +85,6 @@ def _add_full_context_features(
         df_feat[s_name] = season_avg.fillna(df_feat[f"{col}_roll{window}"])
         feature_cols.append(s_name)
 
-    # 4. Rolling shooting efficiency & per-minute rates (from shifted 10-game sums)
     sum_cols = ("pts", "minutes", "fgm", "fga", "fg3m", "fg3a", "fta")
     sums = {
         col: grouped[col].transform(
@@ -113,21 +109,18 @@ def _add_full_context_features(
         ]
     )
 
-    # 5. Pre-game schedule & venue context
     df_feat["is_home"] = df_feat["home"].astype(int)
     prev_date = grouped["game_date"].shift(1)
     df_feat["rest_days"] = (df_feat["game_date"] - prev_date).dt.days.clip(lower=0, upper=7)
     df_feat["is_b2b"] = (df_feat["rest_days"] == 1).astype(int)
     feature_cols.extend(["is_home", "rest_days", "is_b2b"])
 
-    # 6. Opponent defensive & team offensive context (strictly prior games)
     team_games = (
         df_feat.groupby(["game_id", "game_date", "team", "opponent"], as_index=False)[TARGET_COL]
         .sum()
         .rename(columns={TARGET_COL: "team_game_pts"})
     )
 
-    # Points scored by `team` against `opponent` == points allowed by `opponent`
     team_games = team_games.sort_values(["opponent", "game_date", "game_id"])
     opp_grp = team_games.groupby("opponent", sort=False)["team_game_pts"]
     team_games["opp_pts_allowed_roll5"] = opp_grp.transform(
@@ -137,7 +130,6 @@ def _add_full_context_features(
         lambda s: s.shift(1).rolling(window=10, min_periods=1).mean()
     )
 
-    # Team scoring pace prior to game_date
     team_games = team_games.sort_values(["team", "game_date", "game_id"])
     team_games["team_pts_scored_roll10"] = team_games.groupby("team", sort=False)[
         "team_game_pts"

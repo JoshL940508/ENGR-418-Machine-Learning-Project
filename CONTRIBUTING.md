@@ -1,6 +1,6 @@
 # Contributing & Team Architecture Guide
 
-This document defines the shared conventions, file ownership, and PR workflow for our 3-person ENGR 418 project (**NBA Player Next-Game Points Prediction**), so both teammates and AI coding assistants can work in parallel without conflicts or data leakage.
+This document defines the shared conventions, file ownership, and PR workflow for our 3-person ENGR 418 project (**NBA Player Next-Game Points Prediction**) so teammates can work in parallel without conflicts or data leakage.
 
 ## 1. Non-Negotiable ML Rules
 
